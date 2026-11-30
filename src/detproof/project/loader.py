@@ -1,0 +1,195 @@
+"""
+Load a detection project.
+
+A project is a config file (`detproof.toml`) plus the files it points to. The config
+says where the rule files are; everything that proves one rule is beside the rule:
+
+  <stem>.yml           the Sigma rule
+  <stem>.cases.jsonl   its test cases (schemas/cases.schema.json)
+  <stem>.proof.yml     its evidence, budget, waivers and defects (schemas/proof.schema.json)
+
+Each path of the config is relative to the config file. Nothing is read from the
+location of this package or from the working directory.
+"""
+
+import glob
+import json
+import os
+import tomllib
+from dataclasses import dataclass, field
+from importlib import resources
+
+import jsonschema
+import yaml
+
+CONFIG_NAME = "detproof.toml"
+CASES_SUFFIX = ".cases.jsonl"
+PROOF_SUFFIX = ".proof.yml"
+
+# Each gate of the config schema, and the gates that this version implements.
+GATES = ("cases", "sufficiency", "evidence", "benign", "regex_lint")
+IMPLEMENTED = ("cases",)
+
+
+class ProjectError(Exception):
+    """A project that cannot be loaded. The message names the file and the problem."""
+
+
+def schema(name):
+    """The JSON schema `name` (config, cases or proof) that ships with the package."""
+    text = resources.files("detproof").joinpath("schemas", f"{name}.schema.json").read_text(
+        encoding="utf-8")
+    return json.loads(text)
+
+
+def _problems(value, name):
+    """The problems of `value` against the schema `name`, one text for each, sorted by
+    their place in the value."""
+    validator = jsonschema.Draft202012Validator(schema(name))
+    errors = sorted(validator.iter_errors(value), key=lambda e: [str(p) for p in e.absolute_path])
+    return [("/".join(str(p) for p in e.absolute_path) or "(top level)") + ": " + e.message
+            for e in errors]
+
+
+@dataclass(frozen=True)
+class Rule:
+    """One rule file and the sidecars beside it. `proof` is the parsed proof sidecar,
+    or None when the rule has none."""
+
+    path: str
+    proof: dict | None = None
+
+    @property
+    def stem(self):
+        return self.path[:-len(".yml")]
+
+    @property
+    def cases_path(self):
+        return self.stem + CASES_SUFFIX
+
+    @property
+    def proof_path(self):
+        return self.stem + PROOF_SUFFIX
+
+    @property
+    def has_cases(self):
+        return os.path.isfile(self.cases_path)
+
+
+@dataclass(frozen=True)
+class Project:
+    """A loaded project. `root` is the directory of the config file. `gates` maps each
+    gate that is on to True. `orphans` are sidecars with no rule file beside them."""
+
+    config_path: str
+    root: str
+    rules: tuple
+    gates: dict
+    benign_corpus: str | None = None
+    pipelines: tuple = ()
+    orphans: tuple = field(default=())
+
+    def relative(self, path):
+        """`path` relative to the project root, with forward slashes."""
+        return os.path.relpath(path, self.root).replace(os.sep, "/")
+
+    def paths(self):
+        """Each file the gates read, relative to the root, sorted: the config, the rule
+        files and the sidecars that exist."""
+        out = {self.relative(self.config_path)}
+        for rule in self.rules:
+            out.add(self.relative(rule.path))
+            if rule.has_cases:
+                out.add(self.relative(rule.cases_path))
+            if rule.proof is not None:
+                out.add(self.relative(rule.proof_path))
+        return sorted(out)
+
+
+def _is_sidecar(path):
+    return path.endswith(PROOF_SUFFIX)
+
+
+def _discover(root, patterns, config_path):
+    """The rule files that the patterns match, sorted, as absolute paths. A proof
+    sidecar ends in .yml too and is no rule. A pattern may not leave the root."""
+    found = set()
+    for pattern in patterns:
+        if os.path.isabs(pattern) or ".." in pattern.replace("\\", "/").split("/"):
+            raise ProjectError(f"{config_path}: the rules pattern {pattern!r} leaves the "
+                               "directory of the config file")
+        matches = glob.glob(os.path.join(root, pattern), recursive=True)
+        files = [m for m in matches if os.path.isfile(m)]
+        not_yml = [m for m in files if not m.endswith(".yml")]
+        if not_yml:
+            raise ProjectError(f"{config_path}: the rules pattern {pattern!r} matches a file "
+                               "that is not *.yml: " + os.path.relpath(sorted(not_yml)[0], root))
+        rules = [m for m in files if not _is_sidecar(m)]
+        if not rules:
+            raise ProjectError(f"{config_path}: the rules pattern {pattern!r} matches no rule "
+                               "file")
+        found.update(os.path.abspath(m) for m in rules)
+    return sorted(found)
+
+
+def _load_proof(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            proof = yaml.safe_load(fh)
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
+        raise ProjectError(f"{path}: not YAML ({str(e).splitlines()[0]})") from None
+    if proof is None:
+        proof = {}
+    problems = _problems(proof, "proof")
+    if problems:
+        raise ProjectError(f"{path}: " + "; ".join(problems))
+    return proof
+
+
+def _orphans(rule_paths):
+    """Sidecars in the directories of the rules that have no rule file beside them."""
+    rules, out = set(rule_paths), []
+    for directory in sorted({os.path.dirname(p) for p in rule_paths}):
+        for name in sorted(os.listdir(directory)):
+            for suffix in (CASES_SUFFIX, PROOF_SUFFIX):
+                if name.endswith(suffix):
+                    rule = os.path.join(directory, name[:-len(suffix)] + ".yml")
+                    if rule not in rules:
+                        out.append(os.path.join(directory, name))
+    return out
+
+
+def load(config_path=CONFIG_NAME):
+    """Load the project of a config file. Raises ProjectError with the file and the
+    problem: no config, a config that is not TOML or does not fit the schema, a rules
+    pattern that matches nothing, a gate that is on and not implemented, a proof
+    sidecar that does not fit the schema."""
+    config_path = os.path.abspath(config_path)
+    try:
+        with open(config_path, "rb") as fh:
+            config = tomllib.load(fh)
+    except FileNotFoundError:
+        raise ProjectError(f"{config_path}: no such config file") from None
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
+        raise ProjectError(f"{config_path}: not TOML ({e})") from None
+    problems = _problems(config, "config")
+    if problems:
+        raise ProjectError(f"{config_path}: " + "; ".join(problems))
+    asked = config.get("gates", {})
+    missing = [g for g in GATES if asked.get(g) is True and g not in IMPLEMENTED]
+    if missing:
+        raise ProjectError(f"{config_path}: the gate(s) {', '.join(missing)} are on, and this "
+                           "version does not implement them (implemented: "
+                           + ", ".join(IMPLEMENTED) + ")")
+    gates = {g: True for g in IMPLEMENTED if asked.get(g, True)}
+    root = os.path.dirname(config_path)
+    rule_paths = _discover(root, config["rules"], config_path)
+    rules = []
+    for path in rule_paths:
+        proof_path = path[:-len(".yml")] + PROOF_SUFFIX
+        rules.append(Rule(path, _load_proof(proof_path) if os.path.isfile(proof_path) else None))
+    corpus = config.get("benign_corpus")
+    return Project(config_path=config_path, root=root, rules=tuple(rules), gates=gates,
+                   benign_corpus=os.path.join(root, corpus) if corpus else None,
+                   pipelines=tuple(config.get("pipelines", ())),
+                   orphans=tuple(_orphans(rule_paths)))

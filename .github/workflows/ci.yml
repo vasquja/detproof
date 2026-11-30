@@ -16,4 +16,4 @@ jobs:
       - run: pip install -e .
       - run: detproof --version
       - run: python -m unittest discover -s tests -t .
-      - run: detproof cases examples/cloud-minimal/rules/*.yml
+      - run: detproof check --config examples/cloud-minimal/detproof.toml

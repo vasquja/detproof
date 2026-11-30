@@ -4,7 +4,7 @@ Everything that proves a rule lives beside the rule file `<stem>.yml`.
 
 ## `<stem>.cases.jsonl`
 
-One JSON object on each line: a small event set and what the rule must do with it. Schema: [`schemas/cases.schema.json`](../schemas/cases.schema.json). Example: [`examples/cloud-minimal/rules/`](../examples/cloud-minimal/rules/).
+One JSON object on each line: a small event set and what the rule must do with it. Schema: [`cases.schema.json`](../src/detproof/schemas/cases.schema.json). Example: [`examples/cloud-minimal/rules/`](../examples/cloud-minimal/rules/).
 
 | Field | Meaning |
 | --- | --- |
@@ -34,4 +34,4 @@ detproof cases --explain RULE.yml     # print the item-by-item table of each cas
 
 ## `<stem>.proof.yml`
 
-Draft: see [`schemas/proof.schema.json`](../schemas/proof.schema.json). No gate reads it yet.
+Draft: see [`proof.schema.json`](../src/detproof/schemas/proof.schema.json). `detproof check` refuses a proof sidecar that does not fit the schema. No gate reads its content yet.

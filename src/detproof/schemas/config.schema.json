@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.schema.json",
+  "title": "Project config at the repository root",
+  "description": "Paths are relative to the config file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rules"
+  ],
+  "properties": {
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "Glob patterns of Sigma rule files (`**` matches any depth). A name that starts with a dot is never matched."
+    },
+    "benign_corpus": {
+      "type": "string",
+      "description": "Folder of benign event files, by logsource."
+    },
+    "pipelines": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "pySigma processing pipelines to apply before compiling."
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "type": "boolean"
+        },
+        "sufficiency": {
+          "type": "boolean"
+        },
+        "evidence": {
+          "type": "boolean"
+        },
+        "benign": {
+          "type": "boolean"
+        },
+        "regex_lint": {
+          "type": "boolean"
+        }
+      },
+      "description": "Turn a gate on or off. A gate that is left out is on when this version implements it. A gate that is set to true and that this version does not implement is an error."
+    }
+  }
+}
