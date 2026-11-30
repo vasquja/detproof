@@ -375,20 +375,22 @@ def atoms(rule_paths, out=print):
     return 0
 
 
-def run(rule_paths, explain_all=False, out=print):
+def run(rule_paths, explain_all=False, out=print, name=None):
     """Run the sidecar of each rule file and print one line for each case. Returns the
     exit code: 1 when a case fails, a line of a sidecar is no case, or a rule file is
     missing; else 0. A rule without a sidecar is a NONE line, not a failure: the
-    sufficiency gate decides whether a rule may lack cases."""
+    sufficiency gate decides whether a rule may lack cases. `name` gives the text
+    that a line prints for a rule path (default: the path as given)."""
     failures = 0
-    for rule_path in rule_paths:
-        if not os.path.exists(rule_path):
+    for path in rule_paths:
+        rule_path = name(path) if name else path
+        if not os.path.exists(path):
             out(f"ERROR {rule_path}: no such rule file")
             failures += 1
             continue
-        result = run_rule(rule_path)
+        result = run_rule(path)
         if result is None:
-            out(f"NONE  {rule_path}: no {os.path.basename(cases_path(rule_path))}")
+            out(f"NONE  {rule_path}: no {os.path.basename(cases_path(path))}")
             continue
         rule, results, errors = result
         for err in errors:

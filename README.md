@@ -12,17 +12,19 @@ Rules are evaluated by a real Sigma backend (pySigma's SQLite backend), not by a
 
 detproof holds no detection content. Your repository keeps its rules, and next to each rule:
 
-- `<stem>.cases.jsonl`: small event sets with a declared expectation ([schema](schemas/cases.schema.json)).
-- `<stem>.proof.yml`: the evidence, marker fields, budget, waivers and known defects ([schema](schemas/proof.schema.json)).
+- `<stem>.cases.jsonl`: small event sets with a declared expectation ([schema](src/detproof/schemas/cases.schema.json)).
+- `<stem>.proof.yml`: the evidence, marker fields, budget, waivers and known defects ([schema](src/detproof/schemas/proof.schema.json)).
 
-A `detproof.toml` at the repository root says where the rules and the benign corpus are ([schema](schemas/config.schema.json)).
+A `detproof.toml` at the repository root says where the rules and the benign corpus are ([schema](src/detproof/schemas/config.schema.json)).
 
 ## Try it
 
 ```bash
 pip install -e .
-detproof cases examples/cloud-minimal/rules/*.yml
+detproof check --config examples/cloud-minimal/detproof.toml
 ```
+
+In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run `detproof check`.
 
 ## Status
 

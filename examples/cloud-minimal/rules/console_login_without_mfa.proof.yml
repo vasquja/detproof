@@ -1,0 +1,4 @@
+# No gate reads this file yet. It shows the draft format (proof.schema.json).
+budget:
+  max_hits: 0
+  mode: enforce

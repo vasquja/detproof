@@ -8,7 +8,7 @@ version = "0.0.1"
 description = "Prove Sigma detections in CI: they fire on their own evidence, stay quiet on controls, and carry enough test cases."
 readme = "README.md"
 license = {text = "Apache-2.0"}
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "PyYAML>=6.0.3,<7",
   "pySigma==1.5.1",
@@ -22,3 +22,5 @@ detproof = "detproof.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+detproof = ["schemas/*.json"]

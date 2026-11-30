@@ -1,0 +1,4 @@
+rules = ["rules/*.yml"]
+
+[gates]
+cases = true

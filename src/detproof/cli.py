@@ -6,27 +6,77 @@ import sys
 from . import __version__
 
 
+def _load(config):
+    from . import project
+    try:
+        return project.load(config)
+    except project.ProjectError as e:
+        print(f"ERROR {e}", file=sys.stderr)
+        return None
+
+
+def check(config, out=print):
+    """Run each gate that is on. Exit code 0: each gate passes; 1: a gate fails;
+    2: the project cannot be loaded."""
+    from . import project as project_module
+    project = _load(config)
+    if project is None:
+        return 2
+    failed = []
+    if project.orphans:
+        for path in project.orphans:
+            out(f"ERROR {project.relative(path)}: a sidecar with no rule file beside it")
+        failed.append("project")
+    if "cases" in project.gates:
+        from .gates import cases
+        out(f"== cases ({len(project.rules)} rule file(s))")
+        if cases.run([rule.path for rule in project.rules], out=out, name=project.relative):
+            failed.append("cases")
+    off = [g for g in project_module.GATES if g not in project.gates]
+    if off:
+        out("Gates not run: " + ", ".join(
+            g + ("" if g in project_module.IMPLEMENTED else " (not in this version)")
+            for g in off))
+    if failed:
+        out("FAILED: " + ", ".join(failed))
+        return 1
+    out("PASSED: " + (", ".join(project.gates) or "no gate is on"))
+    return 0
+
+
+def paths(config, out=print):
+    """Print each file the gates read, relative to the config file."""
+    project = _load(config)
+    if project is None:
+        return 2
+    for path in project.paths():
+        out(path)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="detproof", description="Prove Sigma detections in CI.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    cases = sub.add_parser("cases", help="run the test cases beside each rule file "
-                                         "(<stem>.cases.jsonl)")
+    for name, help_text in (("check", "run each gate that is on in the project config"),
+                            ("paths", "print each file the gates read, relative to the config "
+                                      "file (for CI path filters)")):
+        command = sub.add_parser(name, help=help_text)
+        command.add_argument("--config", default="detproof.toml",
+                             help="path to the project config (default: detproof.toml)")
+    cases = sub.add_parser("cases", help="run the test cases beside the given rule files "
+                                         "(<stem>.cases.jsonl), without a project config")
     cases.add_argument("rules", nargs="+", metavar="RULE.yml", help="rule files")
     cases.add_argument("--explain", action="store_true", help="print every case's block table")
     cases.add_argument("--atoms", action="store_true",
                        help="list each rule's condition atoms (for `breaks`) and exit")
-    for name, help_text in (("check", "run the enabled gates"),
-                            ("paths", "print the paths each gate depends on"),
-                            ("explain", "print a rule's condition atoms")):
-        command = sub.add_parser(name, help=help_text)
-        command.add_argument("--config", default="detproof.toml", help="path to the project config")
     args = parser.parse_args(argv)
-    if args.command == "cases":
-        from .gates import cases as gate
-        return gate.atoms(args.rules) if args.atoms else gate.run(args.rules, args.explain)
-    print(f"detproof {args.command}: not implemented yet", file=sys.stderr)
-    return 2
+    if args.command == "check":
+        return check(args.config)
+    if args.command == "paths":
+        return paths(args.config)
+    from .gates import cases as gate
+    return gate.atoms(args.rules) if args.atoms else gate.run(args.rules, args.explain)
 
 
 if __name__ == "__main__":

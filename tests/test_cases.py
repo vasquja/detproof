@@ -13,7 +13,7 @@ from detproof.gates import cases
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULE = os.path.join(ROOT, "examples", "cloud-minimal", "rules", "console_login_without_mfa.yml")
-SCHEMA = os.path.join(ROOT, "schemas", "cases.schema.json")
+SCHEMA = os.path.join(ROOT, "src", "detproof", "schemas", "cases.schema.json")
 
 LOGIN = {"eventName": "ConsoleLogin", "userIdentity": {"userName": "alice"},
          "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}}

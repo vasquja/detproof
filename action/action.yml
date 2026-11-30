@@ -11,6 +11,10 @@ runs:
       with:
         python-version: "3.12"
     - shell: bash
-      run: pip install "${{ github.action_path }}/.."
+      env:
+        DETPROOF_SOURCE: ${{ github.action_path }}/..
+      run: pip install "$DETPROOF_SOURCE"
     - shell: bash
-      run: detproof check --config "${{ inputs.config }}"
+      env:
+        DETPROOF_CONFIG: ${{ inputs.config }}
+      run: detproof check --config "$DETPROOF_CONFIG"
