@@ -247,7 +247,7 @@ class Run(unittest.TestCase):
         code = cli.check(os.path.join(root, "examples", "cloud-minimal", "detproof.toml"),
                          out=lines.append)
         self.assertEqual(code, 0, "\n".join(lines))
-        self.assertIn("PASSED: cases, sufficiency", lines)
+        self.assertIn("PASSED: cases, sufficiency, evidence", lines)
 
 
 if __name__ == "__main__":

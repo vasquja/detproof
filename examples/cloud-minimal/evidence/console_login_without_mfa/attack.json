@@ -1,0 +1,38 @@
+{
+  "Records": [
+    {
+      "eventVersion": "1.08",
+      "eventTime": "2026-01-05T09:13:40Z",
+      "eventSource": "s3.amazonaws.com",
+      "eventName": "ListBuckets",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.7",
+      "recipientAccountId": "123456789012",
+      "userIdentity": {
+        "type": "IAMUser",
+        "arn": "arn:aws:iam::123456789012:user/demo-nomfa-user",
+        "userName": "demo-nomfa-user"
+      }
+    },
+    {
+      "eventVersion": "1.08",
+      "eventTime": "2026-01-05T09:14:02Z",
+      "eventSource": "signin.amazonaws.com",
+      "eventName": "ConsoleLogin",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.7",
+      "recipientAccountId": "123456789012",
+      "userIdentity": {
+        "type": "IAMUser",
+        "arn": "arn:aws:iam::123456789012:user/demo-nomfa-user",
+        "userName": "demo-nomfa-user"
+      },
+      "responseElements": {
+        "ConsoleLogin": "Success"
+      },
+      "additionalEventData": {
+        "MFAUsed": "No"
+      }
+    }
+  ]
+}

@@ -3,3 +3,4 @@ rules = ["rules/*.yml"]
 [gates]
 cases = true
 sufficiency = true
+evidence = true

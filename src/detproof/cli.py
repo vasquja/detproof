@@ -37,9 +37,20 @@ def check(config, out=print):
         out(f"== sufficiency ({len(project.rules)} rule file(s))")
         surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
         code, _ = sufficiency.run([(rule.path, rule.proof) for rule in project.rules],
-                                  surface=surface, out=out, name=project.relative)
+                                  surface=surface, out=out, name=project.relative,
+                                  root=project.root)
         if code:
             failed.append("sufficiency")
+    if "evidence" in project.gates:
+        from .gates import evidence, sufficiency
+        named = [rule for rule in project.rules if (rule.proof or {}).get("evidence")]
+        out(f"== evidence ({len(named)} of {len(project.rules)} rule file(s) name evidence)")
+        surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
+        code, _ = evidence.run([(rule.path, rule.proof) for rule in project.rules],
+                               surface=surface, out=out, name=project.relative,
+                               root=project.root)
+        if code:
+            failed.append("evidence")
     off = [g for g in project_module.GATES if g not in project.gates]
     if off:
         out("Gates not run: " + ", ".join(
