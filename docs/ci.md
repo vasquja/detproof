@@ -7,8 +7,11 @@ Put a `detproof.toml` at the root of the repository that holds the rules. Schema
 ```toml
 rules = ["rules/**/*.yml"]      # glob patterns of the Sigma rule files
 
+surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
+
 [gates]
 cases = true                    # a gate that is left out is on when this version has it
+sufficiency = true
 ```
 
 `detproof check` reads the config, finds the rule files and the sidecars beside them ([sidecars.md](sidecars.md)), and runs each gate that is on.

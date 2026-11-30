@@ -68,20 +68,35 @@
     },
     "waivers": {
       "type": "array",
+      "description": "Human-approved waivers of the sufficiency gate.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "check",
-          "reason"
+          "reason",
+          "digest"
         ],
         "properties": {
           "check": {
-            "type": "string",
-            "description": "The id of the check waived."
+            "enum": [
+              "chokepoint",
+              "presence"
+            ],
+            "description": "chokepoint: every positive item reads a surface field, and the record kind itself is the technique. presence: one positive item and no filter, so no one-flip negative exists."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "sha256 of the rule content that the human approved. The gate prints it. A waiver whose digest no longer matches the rule excuses nothing."
+          },
+          "base": {
+            "type": "string",
+            "description": "chokepoint only: the base of a correlation rule that the waiver names."
           }
         }
       }

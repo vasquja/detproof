@@ -49,6 +49,13 @@
         }
       },
       "description": "Turn a gate on or off. A gate that is left out is on when this version implements it. A gate that is set to true and that this version does not implement is an error."
+    },
+    "surface_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Fields that name the kind of a log record, not what makes it the technique, added to the built-in list of the sufficiency gate. A negative that breaks only such a field does not count."
     }
   }
 }

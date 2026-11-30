@@ -6,7 +6,9 @@
 - [x] Explain: a rule's condition atoms and the single flips that make it fire
 - [x] Project: load `detproof.toml`, discover rules, load and validate sidecars
 - [x] Gate: cases (`detproof cases`)
-- [ ] Gates: sufficiency, evidence replay, benign budget, regex lint
+- [x] Gate: sufficiency (positive, verified negatives, waivers in the proof sidecar)
+- [ ] Sufficiency: the rename test (a rule must not key on the names of its emulation), negatives from evidence records, and the ratchet against a base branch
+- [ ] Gates: evidence replay, benign budget, regex lint
 - [x] CLI: `check`, `paths`, `cases`
 - [ ] Reports in JSON, JUnit and SARIF
 - [ ] GitHub Action and two toy examples (cloud, Linux auditd)

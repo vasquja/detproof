@@ -34,4 +34,14 @@ detproof cases --explain RULE.yml     # print the item-by-item table of each cas
 
 ## `<stem>.proof.yml`
 
-Draft: see [`proof.schema.json`](../src/detproof/schemas/proof.schema.json). `detproof check` refuses a proof sidecar that does not fit the schema. No gate reads its content yet.
+Schema: [`proof.schema.json`](../src/detproof/schemas/proof.schema.json). `detproof check` refuses a proof sidecar that does not fit the schema.
+
+```yaml
+waivers:
+  - check: chokepoint        # or: presence
+    reason: The record kind itself is the technique, because ...
+    digest: 0f3c...          # 64 hex digits: the gate prints the digest to write
+    base: toy_open           # chokepoint only: one base of a correlation rule
+```
+
+The sufficiency gate reads `waivers` ([definition-of-done.md](definition-of-done.md)). The fields `evidence`, `budget` and `defects` are drafts that no gate reads yet.
