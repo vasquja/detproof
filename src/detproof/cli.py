@@ -15,9 +15,10 @@ def _load(config):
         return None
 
 
-def check(config, out=print):
+def check(config, out=print, base_ref=None):
     """Run each gate that is on. Exit code 0: each gate passes; 1: a gate fails;
-    2: the project cannot be loaded."""
+    2: the project cannot be loaded. With `base_ref`, also print the waivers that
+    differ from that ref of git (2 when git cannot read the ref)."""
     from . import project as project_module
     project = _load(config)
     if project is None:
@@ -51,6 +52,13 @@ def check(config, out=print):
                                root=project.root)
         if code:
             failed.append("evidence")
+    if base_ref:
+        from . import waivers
+        try:
+            waivers.report(project, base_ref, out=out)
+        except waivers.BaseError as e:
+            print(f"ERROR {e}", file=sys.stderr)
+            return 2
     off = [g for g in project_module.GATES if g not in project.gates]
     if off:
         out("Gates not run: " + ", ".join(
@@ -83,6 +91,10 @@ def main(argv=None):
         command = sub.add_parser(name, help=help_text)
         command.add_argument("--config", default="detproof.toml",
                              help="path to the project config (default: detproof.toml)")
+    sub.choices["check"].add_argument(
+        "--base-ref", metavar="REF",
+        help="also print each waiver that was added or changed compared with this ref of "
+             "git (for a pull request: its base branch, for example origin/main)")
     cases = sub.add_parser("cases", help="run the test cases beside the given rule files "
                                          "(<stem>.cases.jsonl), without a project config")
     cases.add_argument("rules", nargs="+", metavar="RULE.yml", help="rule files")
@@ -91,7 +103,7 @@ def main(argv=None):
                        help="list each rule's condition atoms (for `breaks`) and exit")
     args = parser.parse_args(argv)
     if args.command == "check":
-        return check(args.config)
+        return check(args.config, base_ref=args.base_ref)
     if args.command == "paths":
         return paths(args.config)
     from .gates import cases as gate

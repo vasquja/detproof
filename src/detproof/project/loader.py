@@ -12,6 +12,7 @@ Each path of the config is relative to the config file. Nothing is read from the
 location of this package or from the working directory.
 """
 
+import datetime
 import glob
 import json
 import os
@@ -145,11 +146,32 @@ def _load_proof(path):
             proof = yaml.safe_load(fh)
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise ProjectError(f"{path}: not YAML ({str(e).splitlines()[0]})") from None
+    try:
+        return check_proof(proof)
+    except ValueError as e:
+        raise ProjectError(f"{path}: {e}") from None
+
+
+def check_proof(proof):
+    """The parsed proof sidecar, checked against the schema; ValueError with the
+    problems. YAML reads an unquoted `expires: 2027-01-31` as a date: it is kept as
+    the text YYYY-MM-DD, and a text that is no date of the calendar is refused."""
     if proof is None:
         proof = {}
+    if isinstance(proof, dict) and isinstance(proof.get("waivers"), list):
+        for waiver in proof["waivers"]:
+            if isinstance(waiver, dict) and type(waiver.get("expires")) is datetime.date:
+                waiver["expires"] = waiver["expires"].isoformat()
     problems = _problems(proof, "proof")
+    if not problems:
+        for n, waiver in enumerate(proof.get("waivers", ())):
+            try:
+                datetime.date.fromisoformat(waiver["expires"])
+            except ValueError:
+                problems.append(f"waivers/{n}/expires: {waiver['expires']!r} is no date of "
+                                "the calendar")
     if problems:
-        raise ProjectError(f"{path}: " + "; ".join(problems))
+        raise ValueError("; ".join(problems))
     return proof
 
 

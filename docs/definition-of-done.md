@@ -35,7 +35,17 @@ Two shapes of rule cannot pass `negatives`, and a person may waive each in the r
 - `chokepoint`: every positive item reads a surface field, and the record kind itself is the technique. The rule still needs a verified negative.
 - `presence`: the rule has one positive item and no filter, so no one-flip negative exists.
 
-A waiver holds the digest of the rule that the person approved. When the rule's detection changes, the waiver stops excusing it and the failure prints the new digest. Protect the proof sidecars with your review rules (for example CODEOWNERS): a waiver is a human decision.
+A waiver is a human decision, and it is temporary. Each waiver names:
+
+- an `owner`: the person or team that approved it;
+- a `reason`;
+- an `expires` date: the last day (UTC) on which it holds. From the next day the rule fails until the owner reviews it and sets a new date. In the last 14 days the gate gives a warning;
+- the `digest` of the rule that the person approved. When the rule's detection changes, the waiver stops excusing it and the failure prints the new digest.
+
+A waiver sits in the same diff as its rule, so a change can add one. Two controls make that visible:
+
+- `detproof check --base-ref <ref>` prints each waiver that was added or changed compared with a ref of git, and in GitHub Actions it puts a warning annotation on the file ([ci.md](ci.md)). This is a report: it fails nothing.
+- For a hard control, make a person or team the code owner of the proof sidecars and require their review ([ci.md](ci.md)). Then no waiver merges without them.
 
 ## The evidence gate
 
