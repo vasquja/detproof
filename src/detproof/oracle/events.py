@@ -1,0 +1,399 @@
+"""
+Evaluate Sigma rules with a real Sigma backend instead of a hand-written matcher.
+
+Each rule file is compiled by pySigma's SQLite backend into one query, the events
+are loaded into an in-memory SQLite table named `logs`, and the query is executed.
+So a rule passes here only if the query of a real Sigma backend matches the events.
+
+This is ONE backend on ONE representation of the events, not the answer of every
+backend: docs/semantics.md says what this oracle decides (the JSON text of a list,
+letter case for each modifier, a missing field, the regex dialect) and what other
+stores and backends do. The options of flatten() and EventTable below change one
+of those decisions at a time. The defaults are what every gate uses.
+
+Correlation rules (Sigma v2 `correlation:` with their base rules in the same
+file) are supported. Their result rows name the evidence events, so a caller
+always gets back the concrete events behind every hit and can check where they
+came from.
+"""
+
+import json
+import re
+import sqlite3
+
+from sigma.backends.sqlite import sqliteBackend
+from sigma.collection import SigmaCollection
+
+_ROWID = "_rowid"  # INTEGER PRIMARY KEY, so it aliases SQLite's rowid
+
+# SQLite compares two identifiers (two column names) with the 26 ASCII letters folded
+# to one letter case, and every other character as it is: `"A"` and `"a"` are one
+# column name, `"Ä"` and `"ä"` are two (str.lower() folds both pairs, and also maps
+# the Kelvin sign U+212A to `k`). fold() is that comparison.
+_ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+_FOLDED = {}  # key -> fold(key): the keys of a log repeat in each event
+
+
+def fold(name):
+    """A column name as SQLite compares it: the ASCII letters in lower case, each
+    other character as it is."""
+    folded = _FOLDED.get(name)
+    if folded is None:
+        folded = _FOLDED[name] = name.translate(_ASCII_FOLD)
+    return folded
+
+
+# The names that SQLite reads as the row id of the table and that the queries on the
+# table read. A key with such a name (in any letter case of its ASCII letters) would
+# be a column that hides the row id: `_rowid` is the row id column of the table, which
+# hit_indices() reads; `rowid` is the name by which the correlation queries of pySigma
+# read the row id (its backend option event_id_field). SQLite has two more names of
+# the row id, `oid` and `_rowid_`; no query reads them, so a key with such a name is
+# an ordinary column.
+RESERVED = {
+    _ROWID: "is the name of the row id column of the table",
+    "rowid": "is the name by which the correlation queries read the row id",
+}
+_INT64 = (-(1 << 63), (1 << 63) - 1)  # the range of an INTEGER of SQLite
+_FINITE = (-float("inf"), float("inf"))
+
+
+def _surrogate(text):
+    """The first lone surrogate of a str (U+D800 to U+DFFF), or None. UTF-8 cannot
+    encode it, so SQLite cannot hold such a text: a JSON escape such as \\ud800 gives
+    one."""
+    if text.isascii():
+        return None
+    return next((ch for ch in text if "\ud800" <= ch <= "\udfff"), None)
+
+
+def _key_problem(key):
+    """The text of a problem of one key that no column name of SQLite can be, or None:
+    a key that holds U+0000 (NUL) or a lone surrogate."""
+    if "\x00" in key:
+        return f"the key {key!r} holds U+0000 (NUL), which no column name of SQLite can hold"
+    ch = _surrogate(key)
+    if ch is not None:
+        return (f"the key {key!r} holds the lone surrogate U+{ord(ch):04X}, which is not "
+                "text of UTF-8, so SQLite cannot hold it")
+    return None
+
+
+class EventError(ValueError):
+    """An event that one EventTable cannot hold (event_problem()). `index` is the
+    position of the event in the list (from 0), `keys` the keys of the problem, and
+    `problem` its text. The message names the event (from 1) and the keys."""
+
+    def __init__(self, index, count, keys, problem):
+        self.index, self.keys, self.problem = index, tuple(keys), problem
+        super().__init__(f"event {index + 1} of {count}: {problem}")
+
+
+def key_clashes(event):
+    """The groups of keys of one flat event that differ only in the letter case of
+    their ASCII letters (fold()): SQLite reads the keys of each group as one column
+    name, so one row cannot hold a value for each. Each group is a sorted tuple of two
+    keys or more; the groups are sorted. Keys of this kind in DIFFERENT events share
+    one column of the table, as a rule field reads them (docs/semantics.md,
+    "Field names")."""
+    if len({fold(key) for key in event}) == len(event):
+        return []
+    groups = {}
+    for key in event:
+        groups.setdefault(fold(key), []).append(key)
+    return sorted(tuple(sorted(keys)) for keys in groups.values() if len(keys) > 1)
+
+
+def event_problem(event):
+    """None when one EventTable can hold the flat event (a dict, as flatten() gives
+    it); else (keys, text) of its first problem:
+
+      - a key that SQLite reads as a name of the row id that the queries read
+        (RESERVED: _rowid, rowid, in any letter case of the ASCII letters);
+      - a key that holds U+0000 (NUL) or a lone surrogate (no column name of SQLite
+        can hold it);
+      - keys that differ only in the letter case of their ASCII letters
+        (key_clashes());
+      - two keys of the record that give one field (a FieldTwice of flatten():
+        {"a.b": X, "a": {"b": Y}}): the flat event holds only one of the two values;
+      - a value that SQLite does not hold as it is: an integer outside 64 bits (an
+        INTEGER of SQLite), a number that is not finite (NaN, Infinity: JSON has no
+        such number, and SQLite stores NaN as NULL), a text with a lone surrogate.
+
+    Each loader of records asks this of each event before an EventTable gets it, and
+    EventTable refuses an event with a problem (EventError): the loaders and the
+    table refuse the same events."""
+    if type(event) is FieldTwice:
+        return (event.field,), field_twice_text(event.field)
+    names = {fold(key) for key in event}
+    if not names.isdisjoint(RESERVED):
+        key = min(key for key in event if fold(key) in RESERVED)
+        return (key,), (f"the key {key} {RESERVED[fold(key)]} ({fold(key)}, in any letter "
+                        "case of the ASCII letters)")
+    for key in event:
+        problem = _key_problem(key)
+        if problem:
+            return (key,), problem
+    if len(names) != len(event):
+        keys = key_clashes(event)[0]
+        return keys, ("keys that differ only by case: " + " / ".join(keys)
+                      + ", which SQLite reads as one column name")
+    low, high = _INT64
+    for key, value in event.items():
+        kind = type(value)  # a bool is not of the type int
+        if kind is int:
+            if not low <= value <= high:
+                return (key,), (f"the value of {key} is an integer outside the 64 bits of an "
+                                "INTEGER of SQLite")
+        elif kind is float:
+            if not _FINITE[0] < value < _FINITE[1]:  # NaN compares false
+                return (key,), (f"the value of {key} is {_json_number(value)}, a number that "
+                                "JSON does not have"
+                                + (" (SQLite stores it as NULL)" if value != value else ""))
+        elif kind is str:
+            ch = _surrogate(value)
+            if ch is not None:
+                return (key,), (f"the value of {key} holds the lone surrogate "
+                                f"U+{ord(ch):04X}, which is not text of UTF-8, so SQLite "
+                                "cannot hold it")
+    return None
+
+
+def _json_number(value):
+    """NaN, Infinity or -Infinity: a float that is not finite, as json.dumps writes it."""
+    return "NaN" if value != value else ("Infinity" if value > 0 else "-Infinity")
+
+
+class ThreeValuedSqliteBackend(sqliteBackend):
+    """pySigma's SQLite backend with SQL's own three-valued NOT (the null-safety gate).
+
+    sqliteBackend writes the operand of each NOT as COALESCE(<test>, 0). So a test on
+    a field that the record does not have is false, and `not <filter>` keeps the
+    record: that is Sigma's meaning, and the gates use it by default. A backend with SQL
+    semantics (ES|QL and other SQL backends) has no such wrapper: a test on a
+    missing field is NULL, NOT NULL is NULL, and WHERE keeps only true. This backend
+    writes NOT (<test>) with no wrapper. Run its query on an
+    EventTable(three_valued=True), where a regular expression on a missing field is
+    NULL too, to get the verdict of such a backend.
+    """
+
+    null_safe_expression = "{expr}"
+
+
+def backend(three_valued=False):
+    """The SQLite backend: two-valued (Sigma's meaning, the default) or three-valued."""
+    return ThreeValuedSqliteBackend() if three_valued else sqliteBackend()
+
+
+def compile_rule(path, three_valued=False):
+    """Compile one rule file to its single SQL query.
+
+    A file holds either one plain rule or one correlation rule plus the base
+    rules it references (the base rules generate no query of their own).
+    three_valued: compile with ThreeValuedSqliteBackend (run the query on an
+    EventTable(three_valued=True)).
+    """
+    with open(path, encoding="utf-8") as fh:
+        collection = SigmaCollection.from_yaml(fh.read())
+    queries = backend(three_valued).convert(collection)
+    if len(queries) != 1:
+        raise ValueError(f"expected one query from {path}, got {len(queries)}")
+    return queries[0]
+
+
+class FieldTwice(dict):
+    """A flat event (flatten()) in which two keys of the record give one field: a key
+    with a dot and the path of a nested key ({"a.b": X, "a": {"b": Y}} gives the field
+    a.b two times). The flat event holds only the last value, so a record could hide a
+    value under the other key: a store that merges a dotted key with an object (Elastic)
+    sees both values. `field` is the first such field. event_problem() names it, so
+    each loader and EventTable refuse the event."""
+
+    __slots__ = ("field",)
+
+
+def field_twice_text(field):
+    """The text of the problem of a record whose two keys give the one field `field`."""
+    return (f"two keys of the record give the one field {field!r} (flatten() "
+            "keeps only one value)")
+
+
+def flatten(obj, prefix="", *, separators=None, sort_keys=False):
+    """Nested dict -> {"a.b.c": value}, the dotted field names Sigma rules use.
+
+    Lists become JSON text so they stay matchable with |contains. The default text
+    is the one json.dumps writes: a blank after each `,` and `:`, and the key order
+    of the record. separators and sort_keys are those of json.dumps, for a store
+    that writes the text in another way (the variants gate): separators=(",", ":")
+    is the text without blanks, sort_keys=True sorts the keys of each object.
+
+    When two keys of the record give one field (a key with a dot and the path of a
+    nested key), the flat event keeps the last value, and it is a FieldTwice that names
+    the field: event_problem() refuses it.
+    """
+    out = {}
+    field = _flatten(obj, prefix, out, separators, sort_keys)
+    if field is None:
+        return out
+    twice = FieldTwice(out)
+    twice.field = field
+    return twice
+
+
+def _flatten(obj, prefix, out, separators, sort_keys):
+    """Write the fields of `obj` to `out`. Returns the first field that two keys give,
+    or None."""
+    twice = None
+    for key, val in obj.items():
+        name = f"{prefix}{key}"
+        if isinstance(val, dict):
+            inner = _flatten(val, f"{name}.", out, separators, sort_keys)
+            if twice is None:
+                twice = inner
+            continue
+        if twice is None and name in out:
+            twice = name
+        if isinstance(val, list):
+            out[name] = json.dumps(val, separators=separators, sort_keys=sort_keys)
+        else:
+            out[name] = val
+    return twice
+
+
+def _quote(col):
+    return '"' + col.replace('"', '""') + '"'
+
+
+class EventTable:
+    """Flat event dicts loaded once into an in-memory `logs` table.
+
+    Load a large event set (a benign corpus slice, a long audit log) once and run
+    many compiled rules over it, instead of rebuilding the table per rule.
+
+    three_valued: a regular expression on a missing field is NULL (as in SQL),
+    not false. Use it with a query from compile_rule(path, three_valued=True).
+
+    case_sensitive_like: LIKE does not fold letter case (PRAGMA case_sensitive_like),
+    as on a store whose LIKE is case-sensitive. By default SQLite's LIKE folds the
+    ASCII letters, so |contains, |startswith, |endswith and a wildcard value ignore
+    their case.
+
+    regexp: search(pattern, text) -> truth, in place of Python's re.search, for a
+    `|re` item (for example a search with RE2). The pattern arrives as the backend
+    writes it, with its flags as a prefix (`(?i)`); the text is str(value).
+    """
+
+    def __init__(self, events, three_valued=False, *, case_sensitive_like=False, regexp=None):
+        self.events = events
+        self.db = sqlite3.connect(":memory:")
+        if case_sensitive_like:
+            # One connection for each table, so no other table sees the pragma.
+            # SQLite ignores a pragma that it does not know, without an error: prove
+            # that this one is in force.
+            self.db.execute("PRAGMA case_sensitive_like=ON")
+            if self.db.execute("SELECT 'a' LIKE 'A'").fetchone()[0]:
+                raise RuntimeError("PRAGMA case_sensitive_like=ON is not in force in this "
+                                   f"SQLite ({sqlite3.sqlite_version}): LIKE still folds case")
+        search = re.search if regexp is None else regexp
+        # pySigma's SQLite backend compiles a `|re` match to the SQL `REGEXP`
+        # operator, which SQLite leaves unimplemented by default. Register it with
+        # Python's `re` (full syntax, including look-around) so `|re` rules
+        # evaluate. `X REGEXP Y` calls regexp(Y, X), i.e. regexp(pattern, value).
+        if three_valued:
+            self.db.create_function(
+                "regexp", 2,
+                lambda pattern, value: None if value is None
+                else (1 if search(pattern, str(value)) else 0))
+        else:
+            self.db.create_function(
+                "regexp", 2,
+                lambda pattern, value: 1 if value is not None and search(pattern, str(value)) else 0)
+        # SQLite reads two column names that differ only in the letter case of their
+        # ASCII letters as one name (fold()), and so it reads a rule field: the item
+        # `Verb: create` reads the key `verb` (docs/semantics.md, "Field names").
+        # So keys of that kind in different events share one column, named as the
+        # first key of the group in sorted order. The table refuses an event that it
+        # cannot hold (event_problem(), EventError): one event that holds two such keys
+        # (two values for one column), an event whose two keys give one field (a
+        # FieldTwice of flatten()), a key that hides a row id that the queries read or
+        # that no column name can hold, and a value that SQLite does not hold as it is.
+        # The keys are tested once for each distinct key, and each event only when a
+        # key or a FieldTwice gives cause; the values at the insert.
+        keys = set().union(*events)
+        group = {}  # fold(key) -> the keys of the events
+        for key in keys:
+            group.setdefault(fold(key), []).append(key)
+        joined = "".join(keys)
+        if (len(group) != len(keys) or not RESERVED.keys().isdisjoint(group)
+                or "\x00" in joined or not joined.isascii() and any(map(_surrogate, keys))
+                or any(type(event) is FieldTwice for event in events)):
+            for index, event in enumerate(events):
+                problem = event_problem(event)
+                if problem:
+                    raise EventError(index, len(events), *problem)
+        column = {key: min(names) for names in group.values() for key in names}
+        self.db.execute(f"CREATE TABLE logs ({_ROWID} INTEGER PRIMARY KEY"
+                        + "".join(f", {_quote(c)}" for c in sorted(set(column.values())))
+                        + ")")
+        inserts = {}  # the keys of an event, in its order -> the INSERT of such an event
+        for rowid, event in enumerate(events):
+            shape = tuple(event)
+            sql = inserts.get(shape)
+            if sql is None:
+                names = "".join(", " + _quote(column[k]) for k in shape)
+                sql = inserts[shape] = (f"INSERT INTO logs ({_ROWID}{names}) "
+                                        f"VALUES (?{', ?' * len(shape)})")
+            values = [rowid, *event.values()]
+            # SQLite stores NaN as NULL without an error, so the floats are tested here;
+            # an integer outside 64 bits and a lone surrogate fail the insert.
+            problem = None
+            if float in map(type, values) and not all(
+                    _FINITE[0] < v < _FINITE[1] for v in values if type(v) is float):
+                problem = event_problem(event)
+            if problem is None:
+                try:
+                    self.db.execute(sql, values)
+                except (OverflowError, UnicodeEncodeError):
+                    problem = event_problem(event)
+                    if problem is None:
+                        raise
+            if problem:
+                raise EventError(rowid, len(events), *problem)
+
+    def _execute(self, sql):
+        while True:
+            try:
+                return self.db.execute(sql)
+            except sqlite3.OperationalError as e:
+                missing = re.match(r"no such column: (.+)$", str(e))
+                if not missing:
+                    raise
+                self.db.execute(f"ALTER TABLE logs ADD COLUMN {_quote(missing.group(1))}")
+
+    def hit_indices(self, sql):
+        """One list of event indices per hit (see evaluate())."""
+        cur = self._execute(sql)
+        names = [d[0] for d in cur.description]
+        rows = cur.fetchall()
+        if _ROWID in names:  # a plain rule: SELECT * FROM logs, the rows of the table
+            idx = names.index(_ROWID)
+            return [[row[idx]] for row in rows]
+        # A correlation rule: its alert rows name the events in event_ids (and have no
+        # column _rowid). An event may hold a key event_ids: it is only a column of a row.
+        idx = names.index("event_ids")
+        return [[int(eid.rsplit(":", 1)[1]) for eid in json.loads(row[idx])]
+                for row in rows]
+
+    def hits(self, sql):
+        return [[self.events[i] for i in hit] for hit in self.hit_indices(sql)]
+
+
+def evaluate(sql, events):
+    """Run a compiled rule over flat event dicts.
+
+    Returns one list of events per hit: a plain rule yields one hit per matching
+    event, a correlation rule one hit per alert, holding every event that
+    contributed to it. A field no event carries reads as NULL (matches nothing),
+    exactly as it would in a log store that never saw the field.
+    """
+    return EventTable(events).hits(sql)
