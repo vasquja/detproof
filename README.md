@@ -28,7 +28,7 @@ In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run
 
 ## Status
 
-Pre-release. The cases gate works today ([docs/sidecars.md](docs/sidecars.md)). v0.1 adds sufficiency, evidence replay, benign budget and regex lint. See [docs/roadmap.md](docs/roadmap.md).
+Pre-release. The cases and sufficiency gates work today ([docs/definition-of-done.md](docs/definition-of-done.md)). v0.1 adds evidence replay, benign budget and regex lint. See [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 

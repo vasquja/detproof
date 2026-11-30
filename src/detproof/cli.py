@@ -32,6 +32,14 @@ def check(config, out=print):
         out(f"== cases ({len(project.rules)} rule file(s))")
         if cases.run([rule.path for rule in project.rules], out=out, name=project.relative):
             failed.append("cases")
+    if "sufficiency" in project.gates:
+        from .gates import sufficiency
+        out(f"== sufficiency ({len(project.rules)} rule file(s))")
+        surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
+        code, _ = sufficiency.run([(rule.path, rule.proof) for rule in project.rules],
+                                  surface=surface, out=out, name=project.relative)
+        if code:
+            failed.append("sufficiency")
     off = [g for g in project_module.GATES if g not in project.gates]
     if off:
         out("Gates not run: " + ", ".join(

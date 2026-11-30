@@ -48,7 +48,7 @@ class Load(Planted):
         rule = loaded.rules[0]
         self.assertTrue(rule.has_cases)
         self.assertEqual(rule.proof, {"budget": {"max_hits": 0, "mode": "enforce"}})
-        self.assertEqual(loaded.gates, {"cases": True})
+        self.assertEqual(loaded.gates, {"cases": True, "sufficiency": True})
         self.assertEqual(loaded.orphans, ())
 
     def test_paths_are_relative_to_the_config_not_the_working_directory(self):
@@ -100,8 +100,8 @@ class Load(Planted):
         self.refused("matches a file that is not *.yml")
 
     def test_a_gate_that_is_on_and_not_implemented(self):
-        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\nsufficiency = true\n')
-        self.refused("sufficiency are on, and this version does not implement them")
+        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\nevidence = true\n')
+        self.refused("evidence are on, and this version does not implement them")
 
     def test_a_proof_sidecar_that_does_not_fit_the_schema(self):
         self.write(f"rules/{STEM}.proof.yml", "budget:\n  max_hits: -1\n")
@@ -117,8 +117,8 @@ class Check(Planted):
         code, text = self.check()
         self.assertEqual(code, 0, text)
         self.assertIn(f"ok    rules/{STEM}.yml :: positive", text)
-        self.assertIn("PASSED: cases", text)
-        self.assertIn("sufficiency (not in this version)", text)
+        self.assertIn("PASSED: cases, sufficiency", text)
+        self.assertIn("evidence (not in this version)", text)
 
     def test_a_failing_case_fails_the_check(self):
         path = os.path.join(self.root, "rules", f"{STEM}.cases.jsonl")
@@ -128,7 +128,7 @@ class Check(Planted):
         code, text = self.check()
         self.assertEqual(code, 1)
         self.assertIn("expected no match, but the rule fires", text)
-        self.assertIn("FAILED: cases", text)
+        self.assertIn("FAILED: cases, sufficiency", text)
 
     def test_a_sidecar_without_its_rule_fails_the_check(self):
         self.write("rules/renamed_rule.cases.jsonl", "")
@@ -137,10 +137,10 @@ class Check(Planted):
         self.assertIn("ERROR rules/renamed_rule.cases.jsonl: a sidecar with no rule file", text)
 
     def test_a_gate_turned_off_is_reported(self):
-        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\ncases = false\n')
+        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\ncases = false\nsufficiency = false\n')
         code, text = self.check()
         self.assertEqual(code, 0)
-        self.assertIn("Gates not run: cases,", text)
+        self.assertIn("Gates not run: cases, sufficiency,", text)
         self.assertIn("PASSED: no gate is on", text)
 
     def test_paths(self):

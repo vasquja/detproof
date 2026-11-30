@@ -28,7 +28,7 @@ PROOF_SUFFIX = ".proof.yml"
 
 # Each gate of the config schema, and the gates that this version implements.
 GATES = ("cases", "sufficiency", "evidence", "benign", "regex_lint")
-IMPLEMENTED = ("cases",)
+IMPLEMENTED = ("cases", "sufficiency")
 
 
 class ProjectError(Exception):
@@ -87,6 +87,7 @@ class Project:
     gates: dict
     benign_corpus: str | None = None
     pipelines: tuple = ()
+    surface_fields: tuple = ()
     orphans: tuple = field(default=())
 
     def relative(self, path):
@@ -192,4 +193,5 @@ def load(config_path=CONFIG_NAME):
     return Project(config_path=config_path, root=root, rules=tuple(rules), gates=gates,
                    benign_corpus=os.path.join(root, corpus) if corpus else None,
                    pipelines=tuple(config.get("pipelines", ())),
+                   surface_fields=tuple(config.get("surface_fields", ())),
                    orphans=tuple(_orphans(rule_paths)))
