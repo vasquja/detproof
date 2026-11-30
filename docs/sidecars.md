@@ -1,3 +1,37 @@
-# sidecars
+# Sidecars
 
-To be written in v0.1.
+Everything that proves a rule lives beside the rule file `<stem>.yml`.
+
+## `<stem>.cases.jsonl`
+
+One JSON object on each line: a small event set and what the rule must do with it. Schema: [`schemas/cases.schema.json`](../schemas/cases.schema.json). Example: [`examples/cloud-minimal/rules/`](../examples/cloud-minimal/rules/).
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Unique within the file. |
+| `kind` | `positive`, `near-miss`, `filtered`, `confounder` or `benign` (below). |
+| `why` | One line: what the case proves. |
+| `events` | The events, as the log source writes them. Nested JSON is flattened to dotted field names. |
+| `breaks` | `near-miss` and `filtered` only: the condition atoms the case is built to flip. |
+| `source` | Optional provenance note: `synthetic: ...` or `recorded: ...`. |
+
+| Kind | The gate checks that |
+| --- | --- |
+| `positive` | The rule fires. |
+| `near-miss` | The rule does not fire, some selection item holds, and flipping each atom in `breaks` alone would fire the rule. |
+| `filtered` | The rule does not fire, and flipping one `not` (filter) item alone would fire it: an allowlisted look-alike. |
+| `confounder` | The rule does not fire, and some positive item holds (the case is not trivial). |
+| `benign` | The rule does not fire. Any shape. |
+
+An atom is one detection item, named `<block>.<field>`. `detproof cases --atoms RULE.yml` lists the atoms of a rule. For a correlation rule the atoms are `base:<ref>`, `group-by`, `timespan`, `order` and `threshold`.
+
+The gate computes the grade of each case itself. A case that declares `near-miss` on an atom fails unless that single flip really fires the compiled rule, so an unrelated event cannot pass as a near-miss.
+
+```bash
+detproof cases rules/*.yml            # run the cases of each rule
+detproof cases --explain RULE.yml     # print the item-by-item table of each case
+```
+
+## `<stem>.proof.yml`
+
+Draft: see [`schemas/proof.schema.json`](../schemas/proof.schema.json). No gate reads it yet.

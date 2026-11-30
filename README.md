@@ -17,9 +17,16 @@ detproof holds no detection content. Your repository keeps its rules, and next t
 
 A `detproof.toml` at the repository root says where the rules and the benign corpus are ([schema](schemas/config.schema.json)).
 
+## Try it
+
+```bash
+pip install -e .
+detproof cases examples/cloud-minimal/rules/*.yml
+```
+
 ## Status
 
-Pre-release. v0.1 ships the offline gates: cases, sufficiency, evidence replay, benign budget and regex lint. See [docs/roadmap.md](docs/roadmap.md).
+Pre-release. The cases gate works today ([docs/sidecars.md](docs/sidecars.md)). v0.1 adds sufficiency, evidence replay, benign budget and regex lint. See [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 
