@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cases.schema.json",
+  "title": "One line of a <stem>.cases.jsonl sidecar",
+  "description": "A small event set with a declared expectation. The runner checks more than this schema: that each event fits one SQLite table, and that every atom in `breaks` is a single flip that would fire the rule.",
+  "type": "object",
+  "required": ["name", "kind", "why", "events"],
+  "properties": {
+    "name": {"type": "string", "description": "Unique within the file."},
+    "kind": {"enum": ["positive", "near-miss", "filtered", "confounder", "benign"]},
+    "why": {"type": "string", "description": "One line: what the case proves."},
+    "events": {"type": "array", "minItems": 1, "items": {"type": "object"}},
+    "breaks": {
+      "description": "near-miss and filtered only: the condition atoms the case is built to flip.",
+      "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]
+    },
+    "source": {"type": "string", "description": "Provenance note, e.g. 'synthetic: ...' or 'recorded: ...'."}
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"enum": ["near-miss", "filtered"]}}},
+     "then": {"required": ["breaks"]}}
+  ]
+}
