@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.schema.json",
+  "title": "Project config at the repository root",
+  "description": "Draft for v0.1. Paths are relative to the config file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules"],
+  "properties": {
+    "rules": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Glob patterns of Sigma rule files."},
+    "benign_corpus": {"type": "string", "description": "Folder of benign event files, by logsource."},
+    "pipelines": {"type": "array", "items": {"type": "string"}, "description": "pySigma processing pipelines to apply before compiling."},
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cases": {"type": "boolean", "default": true},
+        "sufficiency": {"type": "boolean", "default": true},
+        "evidence": {"type": "boolean", "default": true},
+        "benign": {"type": "boolean", "default": true},
+        "regex_lint": {"type": "boolean", "default": true}
+      }
+    }
+  }
+}

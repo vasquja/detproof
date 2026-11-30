@@ -1,0 +1,16 @@
+name: detproof
+description: Prove Sigma detections in CI
+inputs:
+  config:
+    description: Path to detproof.toml
+    default: detproof.toml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install "${{ github.action_path }}/.."
+    - shell: bash
+      run: detproof check --config "${{ inputs.config }}"

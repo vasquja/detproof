@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "detproof"
+version = "0.0.1"
+description = "Prove Sigma detections in CI: they fire on their own evidence, stay quiet on controls, and carry enough test cases."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6.0.3,<7",
+  "pySigma==1.5.1",
+  "pySigma-backend-sqlite==2.0.0",
+  "jsonschema>=4.18,<5",
+]
+
+[project.scripts]
+detproof = "detproof.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

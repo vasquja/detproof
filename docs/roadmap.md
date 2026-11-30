@@ -1,0 +1,21 @@
+# Roadmap
+
+## v0.1: offline gates
+
+- [ ] Oracle: compile a rule with pySigma's SQLite backend and run it on an in-memory event table
+- [ ] Explain: a rule's condition atoms and the single flips that make it fire
+- [ ] Project: load `detproof.toml`, discover rules, load and validate sidecars
+- [ ] Gates: cases, sufficiency, evidence replay, benign budget, regex lint
+- [ ] CLI: `check`, `paths`, `explain`; reports in JSON, JUnit and SARIF
+- [ ] GitHub Action and two toy examples (cloud, Linux auditd)
+- [ ] Planted-artifact tests: each gate rejects its planted bad artifacts
+
+Done when a real detection repository gets the same results through detproof as through its own gates.
+
+## v0.2
+
+Mutant coverage (each change to a rule's logic is told apart by some case), representation variants, null safety.
+
+## Later
+
+A plugin interface for live labs (auditd, kind) that write evidence files; pinned external datasets.
