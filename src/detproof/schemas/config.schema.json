@@ -19,7 +19,7 @@
     },
     "benign_corpus": {
       "type": "string",
-      "description": "Folder of benign event files, by logsource."
+      "description": "Folder of the benign corpus: slices (`*.slice.yml`) of records of normal activity. With it the benign gate runs."
     },
     "pipelines": {
       "type": "array",

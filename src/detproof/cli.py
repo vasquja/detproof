@@ -52,6 +52,19 @@ def check(config, out=print, base_ref=None):
                                root=project.root)
         if code:
             failed.append("evidence")
+    if "benign" in project.gates:
+        from .gates import benign
+        out(f"== benign ({len(project.rules)} rule file(s))")
+        try:
+            slices = benign.load_corpus(project.benign_corpus, project.relative)
+        except benign.CorpusError as e:
+            out(f"ERROR {e}")
+            failed.append("benign")
+        else:
+            code, _ = benign.run([(rule.path, rule.proof) for rule in project.rules], slices,
+                                 out=out, name=project.relative)
+            if code:
+                failed.append("benign")
     if base_ref:
         from . import waivers
         try:
@@ -63,6 +76,8 @@ def check(config, out=print, base_ref=None):
     if off:
         out("Gates not run: " + ", ".join(
             g + ("" if g in project_module.IMPLEMENTED else " (not in this version)")
+            + (" (the config names no benign_corpus)"
+               if g == "benign" and not project.benign_corpus else "")
             for g in off))
     if failed:
         out("FAILED: " + ", ".join(failed))

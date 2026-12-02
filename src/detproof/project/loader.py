@@ -29,7 +29,7 @@ PROOF_SUFFIX = ".proof.yml"
 
 # Each gate of the config schema, and the gates that this version implements.
 GATES = ("cases", "sufficiency", "evidence", "benign", "regex_lint")
-IMPLEMENTED = ("cases", "sufficiency", "evidence")
+IMPLEMENTED = ("cases", "sufficiency", "evidence", "benign")
 
 
 class ProjectError(Exception):
@@ -111,6 +111,9 @@ class Project:
                                                              entry[which]))
                         if os.path.isfile(path):
                             out.add(self.relative(path))
+        if self.benign_corpus:
+            from ..gates import benign  # the gates import this module
+            out.update(self.relative(p) for p in benign.corpus_paths(self.benign_corpus))
         return sorted(out)
 
 
@@ -170,6 +173,11 @@ def check_proof(proof):
             except ValueError:
                 problems.append(f"waivers/{n}/expires: {waiver['expires']!r} is no date of "
                                 "the calendar")
+        budget = proof.get("budget") or {}
+        if (budget.get("max_hits", 0) > 0 or budget.get("mode") == "shadow") \
+                and not budget.get("why"):
+            problems.append("budget: a budget above 0 hits or in shadow mode needs a `why`: "
+                            "the reason this noise is accepted")
     if problems:
         raise ValueError("; ".join(problems))
     return proof
@@ -211,6 +219,12 @@ def load(config_path=CONFIG_NAME):
                            "version does not implement them (implemented: "
                            + ", ".join(IMPLEMENTED) + ")")
     gates = {g: True for g in IMPLEMENTED if asked.get(g, True)}
+    # The benign gate needs a corpus: with none it is off, and asking for it is an error.
+    if not config.get("benign_corpus"):
+        if asked.get("benign") is True:
+            raise ProjectError(f"{config_path}: the gate benign is on, and the config names "
+                               "no `benign_corpus` folder")
+        gates.pop("benign", None)
     root = os.path.dirname(config_path)
     rule_paths = _discover(root, config["rules"], config_path)
     rules = []

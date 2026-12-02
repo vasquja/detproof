@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "slice.schema.json",
+  "title": "<name>.slice.yml: one slice of the benign corpus",
+  "description": "A slice is a file of records of normal activity from one log source. The benign gate runs each rule on the slices of its log source.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "logsource",
+    "records"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Unique within the corpus. Messages name the slice by it."
+    },
+    "logsource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product"
+      ],
+      "properties": {
+        "product": {
+          "type": "string",
+          "minLength": 1
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "The Sigma logsource of the records. A rule is run on the slice when the product and the service are the same as its own (the category, when neither names a service)."
+    },
+    "records": {
+      "type": "string",
+      "description": "The file of records, relative to this file: a JSON array, JSON lines, or a log envelope."
+    },
+    "description": {
+      "type": "string",
+      "description": "What activity the slice represents and where it comes from."
+    }
+  }
+}
