@@ -54,4 +54,25 @@ waivers:
 
 Each waiver needs `check`, `owner`, `reason`, `expires` and `digest`. Write the digest in quotes. [waivers.md](waivers.md) explains what a waiver is and when to use one.
 
-The sufficiency gate reads `waivers`, and the evidence gate reads `evidence` ([definition-of-done.md](definition-of-done.md)). The fields `budget` and `defects` are drafts that no gate reads yet.
+The sufficiency gate reads `waivers`, and the evidence gate reads `evidence` ([definition-of-done.md](definition-of-done.md)). The benign gate reads `budget`. The field `defects` is a draft that no gate reads yet.
+
+```yaml
+budget:
+  max_hits: 2          # the most hits on the benign corpus that are accepted (default 0)
+  mode: enforce        # or shadow: over the budget is a warning only
+  why: The nightly backup job reads this secret, and that is expected.
+  # unscored: No benign records of this log source exist yet.
+```
+
+A budget above zero and a budget in `shadow` mode need a `why`. `unscored` is the reason why no slice of the corpus has the rule's log source; without it such a rule fails.
+
+## The benign corpus: `<name>.slice.yml`
+
+The folder that `benign_corpus` names in the config holds slices, at any depth. Schema: [`slice.schema.json`](../src/detproof/schemas/slice.schema.json). Example: [`examples/cloud-minimal/benign/`](../examples/cloud-minimal/benign/).
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Unique within the corpus. |
+| `logsource` | The Sigma logsource of the records: `product`, and `service` or `category`. |
+| `records` | The file of records beside the descriptor: a JSON array, JSON lines, or a log envelope. |
+| `description` | Optional: what activity the slice represents and where it comes from. |

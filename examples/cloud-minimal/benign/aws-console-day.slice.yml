@@ -1,0 +1,6 @@
+id: aws-console-day
+logsource:
+  product: aws
+  service: cloudtrail
+records: aws-console-day.jsonl
+description: One morning of routine console and API work by three users and a break-glass account (synthetic).

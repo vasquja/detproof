@@ -6,7 +6,7 @@ evidence:
     marker:
       value: demo-nomfa-user
       fields: [userIdentity.userName, userIdentity.arn]
-# No gate reads the budget yet. It shows the draft format (proof.schema.json).
+# How many hits on the benign corpus the rule may raise (the benign gate).
 budget:
   max_hits: 0
   mode: enforce

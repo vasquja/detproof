@@ -7,7 +7,7 @@ A rule is done when each gate passes. A gate is a check that a machine runs; non
 | `cases` | Each case of the rule's sidecar holds: a positive fires, and a negative is the kind of negative it declares. | Works |
 | `sufficiency` | The cases would catch a plausible wrong rule: there is a positive, and a verified negative breaks a discriminating item or a filter. | Works |
 | `evidence` | The rule fires on recorded telemetry of its own emulation and stays quiet on a hard benign baseline. | Works |
-| `benign` | The rule's hits on a benign corpus stay within its budget. | Planned |
+| `benign` | The rule's hits on a benign corpus stay within its budget. | Works |
 | `regex_lint` | Every `re` value stays in a portable regex subset. | Planned |
 
 ## The sufficiency gate
@@ -71,3 +71,27 @@ A benign file of unrelated records is quiet for any rule, also for a wrong one. 
 The usual hard record is a copy of the attack record with one discriminating value changed. For a correlation rule the unit is the event set of the file, and only a near-miss on a base counts.
 
 A file of records is a JSON array, one JSON object, JSON lines, or an envelope with its list under `Records`, `value`, `items` or `entries`.
+
+## The benign gate
+
+The gate runs when the config names a `benign_corpus` folder ([ci.md](ci.md)). It runs each rule on every slice of the corpus that has the rule's log source and compares the hits with the rule's budget ([sidecars.md](sidecars.md)).
+
+| Check | Fails when |
+| --- | --- |
+| `loads` | The rule does not compile. |
+| `scored` | No slice has the rule's log source, and the budget gives no `unscored` reason. |
+| `budget` | The rule raises more hits than `max_hits` (0 with no budget). In `shadow` mode this is a warning. |
+
+A slice has a rule's log source when the product and the service are the same. The category decides only when neither names a service.
+
+The run fails before any rule is scored when the corpus cannot be trusted: the folder holds no slice, two slices share an id, a records file is missing or cannot be read, or a slice holds no record.
+
+A failure prints up to three of the hits, each with its slice and record number:
+
+```text
+FAIL  rules/my_rule.yml: 1 hit(s) on 8 record(s) of 1 slice(s), budget 0
+      FAIL budget: 1 hit(s) on 8 benign record(s), over its budget of 0. Read the hits below: narrow the rule or add an allowlist for activity that is known to be normal. [...]
+        slice aws-console-day, record(s) #6: eventTime='2026-01-06T11:05:00Z', ...
+```
+
+A budget above zero and a budget in `shadow` mode need a `why`. Do not edit the corpus to silence a rule.

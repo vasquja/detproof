@@ -7,6 +7,7 @@ Put a `detproof.toml` at the root of the repository that holds the rules. Schema
 ```toml
 rules = ["rules/**/*.yml"]      # glob patterns of the Sigma rule files
 
+benign_corpus = "benign"        # optional: the folder of benign slices; turns the benign gate on
 surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
 
 [gates]
@@ -76,4 +77,4 @@ The proof sidecar also holds the evidence entries and the budget of a rule, so t
 
 ## Path filters
 
-`detproof paths` prints each file the gates read, relative to the config file: the config, the rule files and their sidecars. Use it to decide in a workflow whether a change needs the check, in place of a path list kept by hand.
+`detproof paths` prints each file the gates read, relative to the config file: the config, the rule files, their sidecars, the evidence files and the benign corpus. Use it to decide in a workflow whether a change needs the check, in place of a path list kept by hand.

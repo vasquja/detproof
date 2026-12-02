@@ -9,7 +9,9 @@
 - [x] Gate: sufficiency (positive, verified negatives, waivers in the proof sidecar)
 - [x] Gate: evidence replay (fires on the marked attack records, quiet on a hard benign baseline); its records count for sufficiency
 - [ ] Sufficiency: the rename test (a rule must not key on the names of its emulation) and the ratchet against a base branch
-- [ ] Gates: benign budget, regex lint
+- [x] Gate: benign budget (hits on the slices of a benign corpus against the budget in the proof sidecar)
+- [ ] Benign: a committed snapshot of the scores, and a comparison with the base branch
+- [ ] Gate: regex lint
 - [x] CLI: `check`, `paths`, `cases`
 - [ ] Reports in JSON, JUnit and SARIF
 - [ ] GitHub Action and two toy examples (cloud, Linux auditd)

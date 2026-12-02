@@ -20,7 +20,7 @@ Your repository keeps its Sigma rules. Beside each rule file `my_rule.yml` you c
 | File | What it holds |
 | --- | --- |
 | `my_rule.cases.jsonl` | Small test events that a person wrote, each with what the rule must do. |
-| `my_rule.proof.yml` | Pointers to recorded log files (evidence), and waivers. |
+| `my_rule.proof.yml` | Pointers to recorded log files (evidence), the noise budget, and waivers. |
 
 One file `detproof.toml` at the top says where the rules are. The command `detproof check` reads it and runs the gates.
 
@@ -87,6 +87,38 @@ The gate also asks that the benign file is a **hard baseline**. A benign file of
 
 A rule with no evidence entry is not checked by this gate.
 
+## Gate 4: benign
+
+The first three gates ask whether a rule finds the attack. The **benign** gate asks how much noise the rule makes on a normal day.
+
+For this the project keeps a **benign corpus**: a folder of log records of normal activity. It is split into **slices**. A slice is one file of records from one log source, with a small descriptor beside it that says which log source it is:
+
+```yaml
+# benign/aws-console-day.slice.yml
+id: aws-console-day
+logsource:
+  product: aws
+  service: cloudtrail
+records: aws-console-day.jsonl
+description: One morning of routine console and API work (synthetic).
+```
+
+The gate runs each rule on each slice of the rule's own log source and counts the **hits**: the alerts that the rule raises on normal activity. Each hit is a false alarm.
+
+A rule may raise no hit, unless it has a **budget**. A budget is a number in the rule's proof sidecar that says how many hits are accepted, with the reason:
+
+```yaml
+budget:
+  max_hits: 2
+  why: The nightly backup job reads this secret, and that is expected.
+```
+
+Like a waiver, a budget is a decision of a person: it says "this much noise is acceptable". When a rule is over its budget, first try to improve the rule. Never remove records from the corpus to make a rule pass: the corpus is the measure.
+
+A rule whose log source has no slice was not measured at all. The gate fails it and asks for a slice. If no such records can be had, a person writes `unscored: <reason>` in the budget.
+
+The gate runs only when the config names a `benign_corpus` folder.
+
 ## What the output means
 
 `detproof check` prints one section for each gate, and one line for each rule or entry.
@@ -110,6 +142,8 @@ A failure message names the file and the item, and says what to change. Read it 
 | Allowlist, filter | A `not` part of a rule that excludes known good activity. |
 | Atom, item | One condition of a rule, named `<block>.<field>`. `detproof cases --atoms RULE.yml` lists them. |
 | Base ref | The branch that a change will merge into. detproof compares waivers with it. |
+| Benign corpus | A folder of log records of normal activity, split into slices. |
+| Budget | How many hits on the benign corpus a rule may raise, with the reason. |
 | Case | A small test: events and a claim about what the rule does with them. |
 | Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
 | Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
@@ -118,9 +152,11 @@ A failure message names the file and the item, and says what to change. Read it 
 | Evidence | Log records of an emulation (attack file) with a control (benign file). |
 | Gate | One check that `detproof check` runs. |
 | Hard baseline | A benign file that holds a record that is almost the attack. |
+| Hit | One alert of a rule. On the benign corpus each hit is a false alarm. |
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
+| Slice | One file of benign records from one log source, with its descriptor `<name>.slice.yml`. |
 | Surface field | A field that says what kind of record this is, not what makes it an attack. |
 | Verified negative | A near-miss or filtered case that detproof has confirmed by flipping the one detail. |
 | Waiver | A written, temporary exception to a check for one rule, approved by a person. |

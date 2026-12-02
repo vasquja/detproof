@@ -51,19 +51,32 @@
     },
     "budget": {
       "type": "object",
+      "description": "How many hits on the benign corpus the rule may raise (the benign gate). With no budget: none.",
       "additionalProperties": false,
       "properties": {
         "max_hits": {
           "type": "integer",
           "minimum": 0,
-          "default": 0
+          "default": 0,
+          "description": "The most hits on the benign corpus that are accepted."
         },
         "mode": {
           "enum": [
             "enforce",
             "shadow"
           ],
-          "default": "enforce"
+          "default": "enforce",
+          "description": "enforce: more hits than max_hits fail the rule. shadow: they give a warning only."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why this much noise is accepted. Required when max_hits is above 0 or the mode is shadow."
+        },
+        "unscored": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The reason why no slice of the benign corpus has the rule's log source. Without it such a rule fails."
         }
       }
     },
