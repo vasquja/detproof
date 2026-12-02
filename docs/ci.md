@@ -14,7 +14,10 @@ surface_fields = ["action"]     # optional: more surface fields for the sufficie
 cases = true                    # a gate that is left out is on when this version has it
 sufficiency = true
 evidence = true                 # checks each rule whose proof sidecar names evidence
+regex_lint = true               # checks each `|re` value of each rule
 ```
+
+The regex lint gate also compiles each pattern with RE2 when the Python module `google-re2` is installed (`pip install "detproof[re2]"`). To make a missing module an error, put `require_re2 = true` at the top of the config, above `[gates]`.
 
 `detproof check` reads the config, finds the rule files and the sidecars beside them ([sidecars.md](sidecars.md)), and runs each gate that is on.
 

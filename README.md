@@ -39,7 +39,7 @@ In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run
 
 ## Status
 
-Pre-release. The cases, sufficiency, evidence and benign gates work today ([docs/definition-of-done.md](docs/definition-of-done.md)). v0.1 adds regex lint. See [docs/roadmap.md](docs/roadmap.md).
+Pre-release. The cases, sufficiency, evidence, benign and regex lint gates work today ([docs/definition-of-done.md](docs/definition-of-done.md)). For what comes next, see [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 

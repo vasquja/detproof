@@ -65,6 +65,14 @@ def check(config, out=print, base_ref=None):
                                  out=out, name=project.relative)
             if code:
                 failed.append("benign")
+    if "regex_lint" in project.gates:
+        from .gates import regex_lint
+        out(f"== regex_lint ({len(project.rules)} rule file(s))")
+        code, _ = regex_lint.run([rule.path for rule in project.rules],
+                                 require_re2=project.require_re2, out=out,
+                                 name=project.relative)
+        if code:
+            failed.append("regex_lint")
     if base_ref:
         from . import waivers
         try:

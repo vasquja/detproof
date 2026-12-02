@@ -8,7 +8,7 @@ A rule is done when each gate passes. A gate is a check that a machine runs; non
 | `sufficiency` | The cases would catch a plausible wrong rule: there is a positive, and a verified negative breaks a discriminating item or a filter. | Works |
 | `evidence` | The rule fires on recorded telemetry of its own emulation and stays quiet on a hard benign baseline. | Works |
 | `benign` | The rule's hits on a benign corpus stay within its budget. | Works |
-| `regex_lint` | Every `re` value stays in a portable regex subset. | Planned |
+| `regex_lint` | Each `re` value stays in a portable regex subset. | Works |
 
 ## The sufficiency gate
 
@@ -95,3 +95,51 @@ FAIL  rules/my_rule.yml: 1 hit(s) on 8 record(s) of 1 slice(s), budget 0
 ```
 
 A budget above zero and a budget in `shadow` mode need a `why`. Do not edit the corpus to silence a rule.
+
+## The regex lint gate
+
+detproof runs a rule with Python's `re`. Elasticsearch (Lucene), Splunk (PCRE), Microsoft Sentinel (KQL) and the Go-based backends (RE2) each read a regular expression in their own way. A pattern that Python accepts can fail to convert for another backend, or convert to a query that matches something else. So the gate reads each `|re` value of each rule file and accepts only the constructs that all of these engines read in the same way.
+
+| Check | Fails when |
+| --- | --- |
+| `loads` | The rule file is not YAML. |
+| `portable` | A `re` value uses a construct outside the portable subset (below), is longer than 1000 characters, is no text, or has a sub-modifier other than `i` and `s`. |
+| `compiles` | A pattern does not compile with Python `re`, or with RE2 when the module `google-re2` is installed. |
+
+The portable subset:
+
+| Allowed | Write it as |
+| --- | --- |
+| Literal characters, and a backslash before a punctuation character | `\.` `\(` `\"` `\#` `\@` `\&` `\~` `\{` `\}` `\]` |
+| Any character | `.` |
+| Anchors, only at the edges | `^` as the first character, `$` as the last |
+| Greedy quantifiers | `*` `+` `?` `{n}` `{n,}` `{n,m}`, with n and m of 1000 or less |
+| Classes with ranges | `[a-z0-9]` `[^/]` |
+| Alternatives and plain groups | `(a|b)` |
+| White space and its opposite | `\s` `\S` |
+| Sub-modifiers | `|re|i` (ignore case), `|re|s` (`.` matches a line break) |
+
+| Refused | Write in its place |
+| --- | --- |
+| Each `(?` group: lookahead, lookbehind, `(?:`, named groups, inline flags such as `(?i)` | A plain `( )` group, or the `i` or `s` sub-modifier |
+| `\d` `\D` `\w` `\W` | `[0-9]` `[^0-9]` `[A-Za-z0-9_]` `[^A-Za-z0-9_]`. Python and KQL read the shorthand as a Unicode class. |
+| `\b` `\B` `\A` `\Z` and backreferences such as `\1` | No portable form. Use a class for the character before or after. |
+| `\n` `\t` `\x41` `\u00e9` `\p{L}` and each other backslash before a letter or digit | `\s` or `\S`, or the character itself |
+| Lazy and possessive quantifiers: `*?` `+?` `*+` | A greedy quantifier with a narrower class, for example `[^/]*` |
+| A bare `"` `#` `@` `&` `~` | `\"` `\#` `\@` `\&` `\~`. They are operators in Lucene. |
+| A bare `<` `>`, and `\<` `\>` | `[<]` `[>]`. `\<` is a word boundary in KQL. |
+| A bare `{` `}` `]` | `\{` `\}` `\]` |
+| In a class: `[`, a `-` first or last, `&&` `--` `~~` `||` | `\[` `\-`, and no set operators |
+| A raw tab or line break in the pattern | `\s` |
+| `^` or `$` that is not at the edge, and the `m` sub-modifier | Lucene has no anchors, so a backend can translate only the edge anchors. |
+
+A failure names the item, the construct and its place in the pattern:
+
+```text
+FAIL  rules/my_rule.yml: 1 problem(s) in 1 `re` value(s)
+      FAIL portable: detection.selection.CommandLine|re: shorthand \d (write [0-9]: Python and KQL read \d as any Unicode digit) at offset 19: ...tc -name id_\d+...
+```
+
+The lint cannot remove each difference. Lucene matches a pattern against the whole value, and the other engines search in the value. `.` and `\s` do not match the same characters in each engine. Write a pattern that gives the same result in both readings, for example with `.*` at each open end.
+
+The gate also compiles each pattern with RE2 when the Python module `google-re2` is installed. Set `require_re2 = true` in the config to make a missing module an error ([ci.md](ci.md)).

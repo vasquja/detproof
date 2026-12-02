@@ -11,7 +11,7 @@
 - [ ] Sufficiency: the rename test (a rule must not key on the names of its emulation) and the ratchet against a base branch
 - [x] Gate: benign budget (hits on the slices of a benign corpus against the budget in the proof sidecar)
 - [ ] Benign: a committed snapshot of the scores, and a comparison with the base branch
-- [ ] Gate: regex lint
+- [x] Gate: regex lint (each `re` value stays in a portable subset; compiles with RE2 when `google-re2` is installed)
 - [x] CLI: `check`, `paths`, `cases`
 - [ ] Reports in JSON, JUnit and SARIF
 - [ ] GitHub Action and two toy examples (cloud, Linux auditd)
