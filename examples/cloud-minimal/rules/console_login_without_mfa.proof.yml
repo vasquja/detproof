@@ -1,4 +1,12 @@
-# No gate reads this file yet. It shows the draft format (proof.schema.json).
+# Recorded events that the rule is replayed on (the evidence gate). The attack file
+# is what a run of the emulation wrote; the benign file is its control.
+evidence:
+  - attack: ../evidence/console_login_without_mfa/attack.json
+    benign: ../evidence/console_login_without_mfa/benign.json
+    marker:
+      value: demo-nomfa-user
+      fields: [userIdentity.userName, userIdentity.arn]
+# No gate reads the budget yet. It shows the draft format (proof.schema.json).
 budget:
   max_hits: 0
   mode: enforce

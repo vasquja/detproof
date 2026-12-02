@@ -47,8 +47,9 @@ class Load(Planted):
                          [f"rules/{STEM}.yml"])
         rule = loaded.rules[0]
         self.assertTrue(rule.has_cases)
-        self.assertEqual(rule.proof, {"budget": {"max_hits": 0, "mode": "enforce"}})
-        self.assertEqual(loaded.gates, {"cases": True, "sufficiency": True})
+        self.assertEqual(rule.proof["budget"], {"max_hits": 0, "mode": "enforce"})
+        self.assertEqual(len(rule.proof["evidence"]), 1)
+        self.assertEqual(loaded.gates, {"cases": True, "sufficiency": True, "evidence": True})
         self.assertEqual(loaded.orphans, ())
 
     def test_paths_are_relative_to_the_config_not_the_working_directory(self):
@@ -56,7 +57,9 @@ class Load(Planted):
         self.addCleanup(os.chdir, here)
         os.chdir(self._dir.name)
         loaded = project.load(os.path.join("project", "detproof.toml"))
-        self.assertEqual(loaded.paths(), ["detproof.toml", f"rules/{STEM}.cases.jsonl",
+        self.assertEqual(loaded.paths(), ["detproof.toml", f"evidence/{STEM}/attack.json",
+                                          f"evidence/{STEM}/benign.json",
+                                          f"rules/{STEM}.cases.jsonl",
                                           f"rules/{STEM}.proof.yml", f"rules/{STEM}.yml"])
 
     def test_a_proof_sidecar_is_no_rule(self):
@@ -100,8 +103,8 @@ class Load(Planted):
         self.refused("matches a file that is not *.yml")
 
     def test_a_gate_that_is_on_and_not_implemented(self):
-        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\nevidence = true\n')
-        self.refused("evidence are on, and this version does not implement them")
+        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\nbenign = true\n')
+        self.refused("benign are on, and this version does not implement them")
 
     def test_a_proof_sidecar_that_does_not_fit_the_schema(self):
         self.write(f"rules/{STEM}.proof.yml", "budget:\n  max_hits: -1\n")
@@ -117,8 +120,8 @@ class Check(Planted):
         code, text = self.check()
         self.assertEqual(code, 0, text)
         self.assertIn(f"ok    rules/{STEM}.yml :: positive", text)
-        self.assertIn("PASSED: cases, sufficiency", text)
-        self.assertIn("evidence (not in this version)", text)
+        self.assertIn("PASSED: cases, sufficiency, evidence", text)
+        self.assertIn("benign (not in this version)", text)
 
     def test_a_failing_case_fails_the_check(self):
         path = os.path.join(self.root, "rules", f"{STEM}.cases.jsonl")
@@ -137,17 +140,18 @@ class Check(Planted):
         self.assertIn("ERROR rules/renamed_rule.cases.jsonl: a sidecar with no rule file", text)
 
     def test_a_gate_turned_off_is_reported(self):
-        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\ncases = false\nsufficiency = false\n')
+        self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\ncases = false\nsufficiency = false\n'
+                                    'evidence = false\n')
         code, text = self.check()
         self.assertEqual(code, 0)
-        self.assertIn("Gates not run: cases, sufficiency,", text)
+        self.assertIn("Gates not run: cases, sufficiency, evidence,", text)
         self.assertIn("PASSED: no gate is on", text)
 
     def test_paths(self):
         lines = []
         self.assertEqual(cli.paths(self.config, out=lines.append), 0)
         self.assertEqual(lines[0], "detproof.toml")
-        self.assertEqual(len(lines), 4)
+        self.assertEqual(len(lines), 6)
 
 
 class Schemas(unittest.TestCase):

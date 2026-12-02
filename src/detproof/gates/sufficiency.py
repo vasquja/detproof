@@ -190,6 +190,7 @@ class Report:
         self.rule = None
         self.product = "other"
         self.case_total = self.case_passed = self.positive_cases = 0
+        self.evidence_positives = 0  # evidence entries with a counted attack match
         self.negatives = []       # {"source", "kind", "atoms"[, "base_items"]}
         self.exercised = []       # the rule items that the negatives break
         self.base_exercised = []  # correlation: "base:<ref>/<item>"
@@ -252,9 +253,11 @@ def _waivers(r, rule, proof, path, proof_name):
     return held, bases, reasons
 
 
-def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None):
+def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, relative=None):
     """Check one rule file. `proof` is its parsed proof sidecar (or None), `surface`
-    the surface fields, `name` the text that a message prints for the rule."""
+    the surface fields, `name` the text that a message prints for the rule. `root`
+    (the project root) and `relative` (the text of a path for a message) are for the
+    evidence files that the proof sidecar names."""
     name = name or path
     r = Report(name)
     stem = name[:-len(".yml")]
@@ -308,15 +311,16 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None):
                                   f"{', '.join(a for a in res.verdict.atoms if a in rule.atoms)}"
                                   f"; declare it kind {res.verdict.kind} with that `breaks` to "
                                   "count it")
+    _evidence(r, rule, path, proof, surface, root, relative)
     r.exercised = [a for a in rule.atoms if any(a in n["atoms"] for n in r.negatives)]
     for n in r.negatives:
         r.base_exercised += [b for b in n.get("base_items", ()) if b not in r.base_exercised]
 
     # positive
-    if not r.positive_cases:
-        r.fail("positive", "no passing positive case: add a positive case to "
-                           f"`{cases_name}` with the events the technique produces, in the "
-                           "rule's log shape")
+    if not r.positive_cases and not r.evidence_positives:
+        r.fail("positive", "no passing positive case, and no evidence entry whose attack "
+                           f"file the rule fires on: add a positive case to `{cases_name}` "
+                           "with the events the technique produces, in the rule's log shape")
 
     # negatives
     held, waived_bases, reasons = _waivers(r, rule, proof, path, proof_name)
@@ -386,6 +390,24 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None):
                                 "the rule with its discriminating items deleted. "
                                 + _hint(rule, disc, surface, cases_name, name))
     return r
+
+
+def _evidence(r, rule, path, proof, surface, root, relative):
+    """Count the evidence of the proof sidecar: an entry with a counted attack match
+    is a positive, and each record of a benign file that grades near-miss or filtered
+    is a verified negative (the grade is computed, not declared). A file that cannot
+    be read counts nothing here; the evidence gate reports it."""
+    from . import evidence  # evidence imports this module
+    for e in evidence.check_rule(path, proof, surface, root, relative):
+        if e.marked:
+            r.evidence_positives += 1
+        for n in e.negatives:
+            where = e.benign + ("" if n["index"] is None else f"#{n['index']}")
+            negative = {"source": f"evidence:{where}", "kind": n["kind"], "atoms": n["atoms"]}
+            if rule.is_correlation:
+                refs = [a[len("base:"):] for a in n["atoms"] if a.startswith("base:")]
+                negative["base_items"] = base_negative_items(rule, e.benign_events, refs)
+            r.negatives.append(negative)
 
 
 def _correlation_product(rule):
@@ -465,16 +487,16 @@ def thin_checks(reports, surface=SURFACE_FIELDS):
     return medians
 
 
-def run(rules, surface=SURFACE_FIELDS, out=print, name=None, verbose=False):
+def run(rules, surface=SURFACE_FIELDS, out=print, name=None, verbose=False, root=None):
     """Check each rule of `rules` ((path, proof) pairs) and print one line for each,
     with its failures and warnings. Returns (exit code, reports): 1 when a rule
     fails, else 0. A warning never fails the run."""
-    reports = [check_rule(path, proof, surface, name(path) if name else path)
+    reports = [check_rule(path, proof, surface, name(path) if name else path, root, name)
                for path, proof in rules]
     thin_checks(reports, surface)
     for r in reports:
         items = f"{len(r.exercised)}/{len(r.atoms)}" if r.rule else "-"
-        out(f"{r.status:<4}  {r.name}: {r.positive_cases} positive, "
+        out(f"{r.status:<4}  {r.name}: {r.positive_cases + r.evidence_positives} positive, "
             f"{len(r.negatives)} verified negative(s), items exercised {items}")
         for check, message in r.failures:
             out(f"      FAIL {check}: {message}")

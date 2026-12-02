@@ -18,11 +18,11 @@
         "properties": {
           "attack": {
             "type": "string",
-            "description": "Recorded events the rule must fire on, relative to this file."
+            "description": "A file of recorded events that the rule must fire on. The path is relative to this file and stays inside the project."
           },
           "benign": {
             "type": "string",
-            "description": "A hard benign baseline that differs from the attack only in the discriminating field. Must hold at least one record."
+            "description": "A hard benign baseline: the rule matches none of its records, and one record or more is one item flip from firing, through a discriminating item or a filter on which an attack match differs."
           },
           "marker": {
             "type": "object",
@@ -34,7 +34,8 @@
             "properties": {
               "value": {
                 "type": "string",
-                "description": "The emulation's marker; a hit counts only if it carries it."
+                "minLength": 1,
+                "description": "The emulation's marker: a match counts only when one of `fields` contains it."
               },
               "fields": {
                 "type": "array",

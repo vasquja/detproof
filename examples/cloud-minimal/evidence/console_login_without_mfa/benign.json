@@ -1,0 +1,56 @@
+[
+  {
+    "eventVersion": "1.08",
+    "eventTime": "2026-01-05T10:02:11Z",
+    "eventSource": "signin.amazonaws.com",
+    "eventName": "ConsoleLogin",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "198.51.100.7",
+    "recipientAccountId": "123456789012",
+    "userIdentity": {
+      "type": "IAMUser",
+      "arn": "arn:aws:iam::123456789012:user/demo-nomfa-user",
+      "userName": "demo-nomfa-user"
+    },
+    "responseElements": {
+      "ConsoleLogin": "Success"
+    },
+    "additionalEventData": {
+      "MFAUsed": "Yes"
+    }
+  },
+  {
+    "eventVersion": "1.08",
+    "eventTime": "2026-01-05T10:30:00Z",
+    "eventSource": "signin.amazonaws.com",
+    "eventName": "ConsoleLogin",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.10",
+    "recipientAccountId": "123456789012",
+    "userIdentity": {
+      "type": "IAMUser",
+      "arn": "arn:aws:iam::123456789012:user/break-glass-1",
+      "userName": "break-glass-1"
+    },
+    "responseElements": {
+      "ConsoleLogin": "Success"
+    },
+    "additionalEventData": {
+      "MFAUsed": "No"
+    }
+  },
+  {
+    "eventVersion": "1.08",
+    "eventTime": "2026-01-05T10:31:00Z",
+    "eventSource": "s3.amazonaws.com",
+    "eventName": "ListBuckets",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.10",
+    "recipientAccountId": "123456789012",
+    "userIdentity": {
+      "type": "IAMUser",
+      "arn": "arn:aws:iam::123456789012:user/alice",
+      "userName": "alice"
+    }
+  }
+]

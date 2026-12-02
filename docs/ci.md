@@ -12,6 +12,7 @@ surface_fields = ["action"]     # optional: more surface fields for the sufficie
 [gates]
 cases = true                    # a gate that is left out is on when this version has it
 sufficiency = true
+evidence = true                 # checks each rule whose proof sidecar names evidence
 ```
 
 `detproof check` reads the config, finds the rule files and the sidecars beside them ([sidecars.md](sidecars.md)), and runs each gate that is on.

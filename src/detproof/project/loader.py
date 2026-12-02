@@ -28,7 +28,7 @@ PROOF_SUFFIX = ".proof.yml"
 
 # Each gate of the config schema, and the gates that this version implements.
 GATES = ("cases", "sufficiency", "evidence", "benign", "regex_lint")
-IMPLEMENTED = ("cases", "sufficiency")
+IMPLEMENTED = ("cases", "sufficiency", "evidence")
 
 
 class ProjectError(Exception):
@@ -104,6 +104,12 @@ class Project:
                 out.add(self.relative(rule.cases_path))
             if rule.proof is not None:
                 out.add(self.relative(rule.proof_path))
+                for entry in rule.proof.get("evidence", ()):
+                    for which in ("attack", "benign"):
+                        path = os.path.normpath(os.path.join(os.path.dirname(rule.path),
+                                                             entry[which]))
+                        if os.path.isfile(path):
+                            out.add(self.relative(path))
         return sorted(out)
 
 
