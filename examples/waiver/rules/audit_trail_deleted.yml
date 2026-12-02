@@ -1,0 +1,15 @@
+title: Audit trail deleted
+id: 3b9d2c1e-7a44-4f0b-9c55-2d1e8f6a7b10
+status: experimental
+author: detproof examples
+date: 2026-12-02
+description: A toy rule for the detproof examples. Someone deletes an audit trail. See docs/waivers.md.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName: DeleteTrail
+  condition: selection
+level: high

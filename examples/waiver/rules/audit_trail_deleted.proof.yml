@@ -1,0 +1,9 @@
+# A waiver: a person's decision to excuse this rule from one check (docs/waivers.md).
+# A real waiver expires within months. This example uses a far date so that the
+# example does not start to fail.
+waivers:
+  - check: chokepoint
+    owner: detection-team
+    reason: Deleting a trail is the technique itself. The record has no argument that separates a good delete from a bad one.
+    expires: 2099-12-31
+    digest: "24c9c06d12ee1ab5bba9ddcbe156fbe0c8d04559cc42d542281c2fc4942b5ac4"
