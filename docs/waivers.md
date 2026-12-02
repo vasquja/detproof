@@ -130,10 +130,13 @@ detproof check --base-ref origin/main
 It adds a section that lists each waiver that is new or that differs from that branch:
 
 ```text
-== waivers (compared with origin/main)
+== waivers and budgets (compared with origin/main)
 ADDED   rules/audit_trail_deleted.proof.yml: chokepoint waiver, owner detection-team, expires 2027-06-30: Deleting a trail is the technique itself. [...]
 1 waiver(s) added or changed: a waiver is a human decision, so a person approves each one in review.
+No budget was added or changed.
 ```
+
+The same section lists each new or changed **budget**: the noise that a rule may make on the benign corpus ([concepts.md](concepts.md)). A budget also has an owner and an expiry date.
 
 The detproof action does this for each pull request without more setup. It also puts a warning on the file in the pull request, so the reviewer sees it beside the diff.
 
@@ -151,7 +154,7 @@ If your team wants a named person or group to approve each waiver, use the code-
 
 2. In the branch protection rule or ruleset of your default branch, turn on **Require review from Code Owners**.
 
-Then GitHub does not let a pull request merge a change to a `*.proof.yml` file until that team approves it. That file also holds the evidence entries of a rule, so the team reviews those changes too.
+Then GitHub does not let a pull request merge a change to a `*.proof.yml` file until that team approves it. That file also holds the evidence entries and the budget of a rule, so the team reviews those changes too.
 
 ## Checklist for a new waiver
 

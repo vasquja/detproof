@@ -17,7 +17,7 @@ def _load(config):
 
 def check(config, out=print, base_ref=None):
     """Run each gate that is on. Exit code 0: each gate passes; 1: a gate fails;
-    2: the project cannot be loaded. With `base_ref`, also print the waivers that
+    2: the project cannot be loaded. With `base_ref`, also print the waivers and budgets that
     differ from that ref of git (2 when git cannot read the ref)."""
     from . import project as project_module
     project = _load(config)
@@ -116,8 +116,8 @@ def main(argv=None):
                              help="path to the project config (default: detproof.toml)")
     sub.choices["check"].add_argument(
         "--base-ref", metavar="REF",
-        help="also print each waiver that was added or changed compared with this ref of "
-             "git (for a pull request: its base branch, for example origin/main)")
+        help="also print each waiver and budget that was added or changed compared with this "
+             "ref of git (for a pull request: its base branch, for example origin/main)")
     cases = sub.add_parser("cases", help="run the test cases beside the given rule files "
                                          "(<stem>.cases.jsonl), without a project config")
     cases.add_argument("rules", nargs="+", metavar="RULE.yml", help="rule files")

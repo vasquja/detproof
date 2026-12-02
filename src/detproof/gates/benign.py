@@ -19,6 +19,8 @@ its BUDGET, which lives in the rule's proof sidecar:
       max_hits: 2                     # default 0
       mode: enforce                   # or: shadow (report only)
       why: The backup job reads this secret each night.
+      owner: detection-team           # needed when the budget accepts something
+      expires: 2027-12-31
 
   budget     the rule's hits on the corpus are within `max_hits`. With no budget a
              rule may raise no hit. Over the budget the rule fails, or only warns
@@ -29,8 +31,16 @@ its BUDGET, which lives in the rule's proof sidecar:
              human decision, like a budget.
 
 A budget above zero and a shadow budget need a `why`: they say "this much noise is
-accepted", which is a decision of a person. Never edit the corpus to silence a
-rule: fix the rule, or set a budget with the reason.
+accepted", which is a decision of a person. Such a budget, and one with
+`unscored`, also names its `owner` and an `expires` date (YYYY-MM-DD, UTC), like a
+waiver. What is normal changes with the environment, so the owner looks at the
+budget again, usually each 6 to 12 months. After its `expires` date the budget
+accepts nothing: the rule is judged as a rule with no budget until the owner
+reviews it and sets a new date. In the last EXPIRES_SOON days the gate warns. A
+project can make the date optional (`budget_expiry = "optional"` in the config);
+a budget with no date then holds until a person changes it.
+Never edit the corpus to silence a rule: fix the rule, or set a budget with the
+reason.
 """
 
 import glob
@@ -41,10 +51,11 @@ import yaml
 from .. import explain
 from ..oracle import events as oracle
 from ..project import loader
-from . import evidence
+from . import evidence, sufficiency
 
 SLICE_SUFFIX = ".slice.yml"
 EXAMPLES = 3  # hits that a failure prints
+EXPIRES_SOON = 30  # days before `expires` from which a budget gives a warning
 
 
 class CorpusError(Exception):
@@ -149,6 +160,13 @@ class Score:
 
     def __init__(self, name, budget):
         self.name = name
+        self.owner, self.expires = budget.get("owner"), budget.get("expires")
+        # The days that the budget still holds; None when it has no expiry date.
+        self.left = sufficiency.days_left(budget) if self.expires else None
+        self.accepts = loader.accepts(budget)
+        self.expired = self.accepts and self.left is not None and self.left < 0
+        if self.expired:  # an expired budget accepts nothing
+            budget = {}
         self.max_hits = budget.get("max_hits", 0)
         self.mode = budget.get("mode", "enforce")
         self.why = budget.get("why")
@@ -192,6 +210,15 @@ def check_rule(path, proof, slices, name=None):
         s.examples += [(sl.id, hit) for hit in hits[:EXAMPLES]]
     source = "/".join(str(logsource.get(k)) for k in ("product", "service", "category")
                       if logsource.get(k)) or "no logsource"
+    expiry = ""
+    if s.expired:
+        expiry = (f". The budget in `{proof_name}` expired on {s.expires} (owner: {s.owner}), "
+                  f"so it accepts nothing now: {s.owner} reviews it and, if the reason "
+                  "still holds, sets a new `expires` date")
+    elif s.accepts and s.left is not None and s.left <= EXPIRES_SOON:
+        s.warnings.append(("budget", f"the budget in `{proof_name}` expires on {s.expires} "
+                                     f"(in {s.left} day(s)); after that day it accepts "
+                                     f"nothing until {s.owner} reviews it"))
     if not s.scored:
         if s.unscored:
             s.warnings.append(("scored", f"not scored: no slice of the corpus has its log "
@@ -202,7 +229,8 @@ def check_rule(path, proof, slices, name=None):
                                          "rule makes. Add a slice of normal activity for "
                                          "that log source. Only if no such records can be "
                                          "had may a human add `unscored: <reason>` to the "
-                                         f"`budget` of `{proof_name}`"))
+                                         f"`budget` of `{proof_name}`, with an `owner` "
+                                         "and an `expires` date" + expiry))
         return s
     if s.unscored:
         s.warnings.append(("scored", f"`{proof_name}` says `unscored`, but "
@@ -218,14 +246,19 @@ def check_rule(path, proof, slices, name=None):
                                          "add an allowlist for activity that is known to "
                                          "be normal. Only if this noise is accepted may a "
                                          f"human raise `budget.max_hits` in `{proof_name}`, "
-                                         "with the reason in `why`. Do not edit the corpus "
-                                         "to silence the rule"))
+                                         "with the reason in `why`, an `owner` and an "
+                                         "`expires` date. Do not edit the corpus "
+                                         "to silence the rule" + expiry))
         for slice_id, hit in s.examples[:EXAMPLES]:
             sl = by_id[slice_id]
             s.lines.append(f"slice {slice_id}, record(s) " + ", ".join(f"#{i}" for i in hit)
                            + f": {evidence._summary(sl.events[hit[0]])}")
         if s.hits > EXAMPLES:
             s.lines.append(f"... and {s.hits - EXAMPLES} more")
+    elif s.expired:
+        s.warnings.append(("budget", f"the budget in `{proof_name}` expired on {s.expires}, "
+                                     "and the rule passes with no budget: remove the "
+                                     "stale budget"))
     return s
 
 
@@ -238,7 +271,8 @@ def run(rules, slices, out=print, name=None):
         if s.scored:
             out(f"{s.status:<4}  {s.name}: {s.hits} hit(s) on {s.events} record(s) of "
                 f"{len(s.slices)} slice(s), budget {s.max_hits}"
-                + (" (shadow)" if s.mode == "shadow" else ""))
+                + (" (shadow)" if s.mode == "shadow" else "")
+                + (" (its budget expired)" if s.expired else ""))
         else:
             out(f"{s.status:<4}  {s.name}: not scored")
         for check, message in s.failures:

@@ -1,11 +1,13 @@
 """
-Report the waivers that a change adds or alters.
+Report the waivers and the budgets that a change adds or alters.
 
 A waiver is a human decision that excuses a rule from a check. It lives in the
 rule's proof sidecar, so a change can add one in the same diff as the rule. This
 report compares the waivers of the working tree with those of a base ref of git
 (for a pull request: its base branch) and prints each waiver that is new or that
-differs, so a reviewer sees them without reading every sidecar. In GitHub Actions
+differs, so a reviewer sees them without reading every sidecar. It does the same
+for each budget that accepts something: hits on the benign corpus, shadow mode, or
+no score. In GitHub Actions
 each one is also a warning annotation on its file.
 
 The report fails nothing: a new waiver can be right. To REQUIRE a named reviewer
@@ -21,6 +23,7 @@ import yaml
 from .project import loader
 
 FIELDS = ("owner", "reason", "expires", "digest")
+BUDGET_FIELDS = ("max_hits", "mode", "why", "unscored", "owner", "expires")
 
 
 class BaseError(Exception):
@@ -32,10 +35,9 @@ def _git(root, *args):
                           encoding="utf-8", errors="replace", check=False)
 
 
-def _base_waivers(root, ref, relative):
-    """The waivers of a proof sidecar at the base ref, keyed by (check, base). A
-    sidecar that the base does not have, or that is no valid sidecar there, gives
-    none: each waiver of the working tree is then new."""
+def _base_proof(root, ref, relative):
+    """The proof sidecar at the base ref as a dict; {} when the base does not have
+    it or it is no YAML mapping there."""
     shown = _git(root, "show", f"{ref}:./{relative}")
     if shown.returncode:
         return {}
@@ -47,11 +49,50 @@ def _base_waivers(root, ref, relative):
             proof = yaml.safe_load(shown.stdout)
         except yaml.YAMLError:
             return {}
-    waivers = proof.get("waivers") if isinstance(proof, dict) else None
+    return proof if isinstance(proof, dict) else {}
+
+
+def _base_waivers(proof):
+    """The waivers of a base sidecar, keyed by (check, base)."""
+    waivers = proof.get("waivers")
     out = {}
     for waiver in waivers if isinstance(waivers, list) else ():
         if isinstance(waiver, dict):
             out[(waiver.get("check"), waiver.get("base"))] = waiver
+    return out
+
+
+def _budget_text(budget):
+    """The decision of a budget in a few words."""
+    parts = []
+    if budget.get("unscored"):
+        parts.append("not scored")
+    if budget.get("max_hits", 0) or not parts:
+        parts.append(f"{budget.get('max_hits', 0)} hit(s) accepted")
+    if budget.get("mode") == "shadow":
+        parts.append("shadow mode")
+    return ", ".join(parts)
+
+
+def budget_changes(project, ref):
+    """[(kind, proof path, budget, changed fields)] for each budget of the project
+    that accepts something (hits, shadow mode or no score) and that the base ref
+    does not hold as it is. A budget that only became stricter is reported too:
+    its fields changed, and a person wrote them."""
+    out = []
+    for rule in project.rules:
+        budget = (rule.proof or {}).get("budget") or {}
+        if not loader.accepts(budget):
+            continue
+        relative = project.relative(rule.proof_path)
+        old = _base_proof(project.root, ref, relative).get("budget")
+        old = old if isinstance(old, dict) else {}
+        if not loader.accepts(old):
+            out.append(("added", relative, budget, ()))
+            continue
+        differ = tuple(f for f in BUDGET_FIELDS if str(old.get(f)) != str(budget.get(f)))
+        if differ:
+            out.append(("changed", relative, budget, differ))
     return out
 
 
@@ -70,7 +111,7 @@ def changes(project, ref):
         if not waivers:
             continue
         relative = project.relative(rule.proof_path)
-        base = _base_waivers(project.root, ref, relative)
+        base = _base_waivers(_base_proof(project.root, ref, relative))
         for waiver in waivers:
             old = base.get((waiver["check"], waiver.get("base")))
             if old is None:
@@ -94,21 +135,38 @@ def report(project, ref, out=print, annotate=None):
     if annotate is None:
         annotate = os.environ.get("GITHUB_ACTIONS") == "true"
     found = changes(project, ref)
-    out(f"== waivers (compared with {ref})")
+    budgets = budget_changes(project, ref)
+    out(f"== waivers and budgets (compared with {ref})")
     prefix = _git(project.root, "rev-parse", "--show-prefix").stdout.strip()
+    lines = []
     for kind, relative, waiver, differ in found:
         what = f"{waiver['check']} waiver" + (f" for base:{waiver['base']}"
                                               if waiver.get("base") else "")
-        detail = (f"{what}, owner {waiver['owner']}, expires {waiver['expires']}"
-                  + (f" ({', '.join(differ)} changed)" if differ else "")
-                  + f": {waiver['reason']}")
+        lines.append(("waiver", kind, relative,
+                      f"{what}, owner {waiver['owner']}, expires {waiver['expires']}"
+                      + (f" ({', '.join(differ)} changed)" if differ else "")
+                      + f": {waiver['reason']}"))
+    for kind, relative, budget, differ in budgets:
+        reason = "; ".join(str(budget[k]) for k in ("why", "unscored") if budget.get(k))
+        lines.append(("budget", kind, relative,
+                      f"budget, {_budget_text(budget)}, owner {budget['owner']}, "
+                      + (f"expires {budget['expires']}" if budget.get("expires")
+                         else "no expiry date")
+                      + (f" ({', '.join(differ)} changed)" if differ else "")
+                      + f": {reason}"))
+    for what, kind, relative, detail in lines:
         out(f"{kind.upper():<8}{relative}: {detail}")
         if annotate:
             out(f"::warning file={_escape(prefix + relative, True)},"
-                f"title={_escape('detproof: waiver ' + kind, True)}::{_escape(detail)}")
+                f"title={_escape(f'detproof: {what} {kind}', True)}::{_escape(detail)}")
     if found:
         out(f"{len(found)} waiver(s) added or changed: a waiver is a human decision, so a "
             "person approves each one in review.")
     else:
         out("No waiver was added or changed.")
-    return len(found)
+    if budgets:
+        out(f"{len(budgets)} budget(s) added or changed: accepted noise is a human decision, "
+            "so a person approves each one in review.")
+    else:
+        out("No budget was added or changed.")
+    return len(found) + len(budgets)

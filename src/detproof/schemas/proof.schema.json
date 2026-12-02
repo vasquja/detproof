@@ -51,7 +51,7 @@
     },
     "budget": {
       "type": "object",
-      "description": "How many hits on the benign corpus the rule may raise (the benign gate). With no budget: none.",
+      "description": "How many hits on the benign corpus the rule may raise (the benign gate). With no budget: none. A budget that accepts something (max_hits above 0, the mode shadow, or unscored) is a human decision: it needs an owner, and an expiry date unless the config sets budget_expiry to optional.",
       "additionalProperties": false,
       "properties": {
         "max_hits": {
@@ -77,6 +77,16 @@
           "type": "string",
           "minLength": 1,
           "description": "The reason why no slice of the benign corpus has the rule's log source. Without it such a rule fails."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The person or team that accepted the budget and reviews it when it expires. Required when max_hits is above 0, the mode is shadow, or unscored is set."
+        },
+        "expires": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "The last day (UTC) on which the budget holds, as YYYY-MM-DD. After it the rule is judged with no budget until the owner reviews it and sets a new date. Required with owner, unless the config sets `budget_expiry = \"optional\"`. Six to twelve months from the review is usual."
         }
       }
     },

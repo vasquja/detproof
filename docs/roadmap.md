@@ -10,6 +10,7 @@
 - [x] Gate: evidence replay (fires on the marked attack records, quiet on a hard benign baseline); its records count for sufficiency
 - [ ] Sufficiency: the rename test (a rule must not key on the names of its emulation) and the ratchet against a base branch
 - [x] Gate: benign budget (hits on the slices of a benign corpus against the budget in the proof sidecar)
+- [x] Budgets: an owner and an expiry date (optional by config) for a budget that accepts noise; new and changed budgets in the `--base-ref` report
 - [ ] Benign: a committed snapshot of the scores, and a comparison with the base branch
 - [x] Gate: regex lint (each `re` value stays in a portable subset; compiles with RE2 when `google-re2` is installed)
 - [x] CLI: `check`, `paths`, `cases`

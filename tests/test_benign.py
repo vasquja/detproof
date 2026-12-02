@@ -1,16 +1,18 @@
 """The benign gate on planted corpora: noise over the budget fails, and so does a rule
 that no slice reads."""
 
+import datetime
 import json
 import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
 from detproof import cli, project
-from detproof.gates import benign
+from detproof.gates import benign, sufficiency
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(ROOT, "examples", "cloud-minimal")
@@ -101,6 +103,74 @@ class Budget(Planted):
         s = self.score()
         self.assertEqual(4, len(s.lines))
         self.assertEqual("... and 2 more", s.lines[-1])
+
+
+class Expiry(Planted):
+    """A budget that accepts something holds until its `expires` date."""
+
+    TODAY = datetime.date(2027, 6, 15)
+
+    def score_on(self, budget, expires):
+        budget = dict(budget, owner="detection-team", expires=expires)
+        with mock.patch.object(sufficiency, "today", return_value=self.TODAY):
+            return self.score(budget)
+
+    def test_a_budget_holds_on_its_last_day(self):
+        self.slice("a", [LOGIN])
+        s = self.score_on({"max_hits": 1, "why": "w"}, "2027-06-15")
+        self.assertEqual("WARN", s.status)
+        self.assertEqual([], s.failures)
+        self.assertIn("expires on 2027-06-15 (in 0 day(s))", s.warnings[0][1])
+
+    def test_a_budget_warns_in_its_last_30_days(self):
+        self.slice("a", [LOGIN])
+        s = self.score_on({"max_hits": 1, "why": "w"}, "2027-07-15")
+        self.assertEqual("WARN", s.status)
+        self.assertIn("(in 30 day(s)); after that day it accepts nothing until detection-team "
+                      "reviews it", s.warnings[0][1])
+        self.assertEqual("PASS", self.score_on({"max_hits": 1, "why": "w"}, "2027-07-16").status)
+
+    def test_a_far_date_is_accepted(self):
+        self.slice("a", [LOGIN])
+        self.assertEqual("PASS", self.score_on({"max_hits": 1, "why": "w"}, "2029-06-15").status)
+
+    def test_an_expired_budget_accepts_no_hit(self):
+        self.slice("a", [LOGIN])
+        s = self.score_on({"max_hits": 1, "why": "w"}, "2027-06-14")
+        self.assertEqual("FAIL", s.status)
+        self.assertTrue(s.expired)
+        message = self.failures(s, "budget")
+        self.assertIn("1 hit(s) on 1 benign record(s), over its budget of 0", message)
+        self.assertIn("expired on 2027-06-14 (owner: detection-team), so it accepts nothing now",
+                      message)
+
+    def test_an_expired_shadow_budget_fails(self):
+        self.slice("a", [LOGIN])
+        s = self.score_on({"mode": "shadow", "why": "w"}, "2027-06-14")
+        self.assertEqual("FAIL", s.status)
+
+    def test_an_expired_unscored_fails(self):
+        self.slice("other", [LOGIN], {"product": "azure", "service": "signinlogs"})
+        self.assertEqual("WARN", self.score_on({"unscored": "none yet"}, "2028-01-01").status)
+        s = self.score_on({"unscored": "none yet"}, "2027-06-14")
+        self.assertEqual("FAIL", s.status)
+        self.assertIn("expired on 2027-06-14", self.failures(s, "scored"))
+
+    def test_an_expired_budget_that_is_not_needed_is_stale(self):
+        self.slice("a", [QUIET])
+        s = self.score_on({"max_hits": 1, "why": "w"}, "2027-06-14")
+        self.assertEqual("WARN", s.status)
+        self.assertIn("remove the stale budget", s.warnings[0][1])
+
+    def test_the_run_line_says_that_the_budget_expired(self):
+        self.slice("a", [LOGIN])
+        lines = []
+        proof = {"budget": {"max_hits": 1, "why": "w", "owner": "o", "expires": "2027-06-14"}}
+        with mock.patch.object(sufficiency, "today", return_value=self.TODAY):
+            code, _ = benign.run([(self.rule, proof)], benign.load_corpus(self.corpus),
+                                 out=lines.append)
+        self.assertEqual(code, 1)
+        self.assertIn("budget 0 (its budget expired)", lines[0])
 
 
 class Scored(Planted):
@@ -207,9 +277,61 @@ class Check(Planted):
             with self.assertRaises(project.ProjectError) as raised:
                 project.load(self.config)
             self.assertIn("needs a `why`", str(raised.exception))
-        self.write(proof, "budget:\n  max_hits: 1\n  why: the nightly backup\n")
+        self.write(proof, "budget:\n  max_hits: 1\n  why: the nightly backup\n"
+                          "  owner: detection-team\n  expires: 2999-01-01\n")
         self.slice("a", [QUIET])
         self.assertEqual(project.load(self.config).rules[0].proof["budget"]["max_hits"], 1)
+
+    def test_a_budget_that_accepts_something_needs_an_owner_and_an_expiry_date(self):
+        proof = f"rules/{STEM}.proof.yml"
+        self.slice("a", [QUIET])
+        for text in ("budget:\n  max_hits: 1\n  why: w\n", "budget:\n  mode: shadow\n  why: w\n",
+                     "budget:\n  unscored: no such records\n"):
+            self.write(proof, text)
+            with self.assertRaises(project.ProjectError) as raised:
+                project.load(self.config)
+            self.assertIn("it needs `owner` and `expires`", str(raised.exception))
+            self.write(proof, text + "  owner: detection-team\n")
+            with self.assertRaises(project.ProjectError) as raised:
+                project.load(self.config)
+            self.assertIn("it needs `expires`", str(raised.exception))
+            # YAML reads the date without quotes as a date: it is kept as text.
+            self.write(proof, text + "  owner: detection-team\n  expires: 2999-01-01\n")
+            self.assertEqual(project.load(self.config).rules[0].proof["budget"]["expires"],
+                             "2999-01-01")
+        self.write(proof, "budget:\n  max_hits: 1\n  why: w\n  owner: o\n  expires: '2027-02-30'\n")
+        with self.assertRaises(project.ProjectError) as raised:
+            project.load(self.config)
+        self.assertIn("'2027-02-30' is no date of the calendar", str(raised.exception))
+
+    def test_the_config_can_make_the_expiry_date_optional(self):
+        proof = f"rules/{STEM}.proof.yml"
+        self.slice("a", [LOGIN])
+        with open(self.config, encoding="utf-8") as fh:
+            config = fh.read()
+        self.write("detproof.toml", 'budget_expiry = "optional"\n' + config)
+        self.write(proof, "budget:\n  max_hits: 1\n  why: w\n")
+        with self.assertRaises(project.ProjectError) as raised:
+            project.load(self.config)
+        self.assertIn("it needs `owner`: who accepted it", str(raised.exception))
+        self.write(proof, "budget:\n  max_hits: 1\n  why: w\n  owner: detection-team\n")
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertIn("1 hit(s) on 1 record(s) of 1 slice(s), budget 1", text)
+        # A date that is there is still enforced.
+        self.write(proof, "budget:\n  max_hits: 1\n  why: w\n  owner: detection-team\n"
+                          "  expires: 2020-01-01\n")
+        code, text = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("expired on 2020-01-01", text)
+        self.write("detproof.toml", 'budget_expiry = "never"\n' + config)
+        with self.assertRaises(project.ProjectError):
+            project.load(self.config)
+
+    def test_a_budget_of_zero_needs_no_owner(self):
+        self.slice("a", [QUIET])
+        self.write(f"rules/{STEM}.proof.yml", "budget:\n  max_hits: 0\n  mode: enforce\n")
+        self.assertEqual(project.load(self.config).rules[0].proof["budget"]["max_hits"], 0)
 
     def test_paths_lists_the_corpus(self):
         self.slice("a", [QUIET])

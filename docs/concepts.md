@@ -111,11 +111,27 @@ A rule may raise no hit, unless it has a **budget**. A budget is a number in the
 budget:
   max_hits: 2
   why: The nightly backup job reads this secret, and that is expected.
+  owner: detection-team
+  expires: 2027-12-31
 ```
 
-Like a waiver, a budget is a decision of a person: it says "this much noise is acceptable". When a rule is over its budget, first try to improve the rule. Never remove records from the corpus to make a rule pass: the corpus is the measure.
+Like a waiver, a budget is a decision of a person: it says "this much noise is acceptable". So it names its **owner**: the person or team that accepted the noise.
 
-A rule whose log source has no slice was not measured at all. The gate fails it and asks for a slice. If no such records can be had, a person writes `unscored: <reason>` in the budget.
+It also has an **expiry date** (`expires`). What is normal changes with time: the backup job moves, a team stops using a tool. After the date the budget accepts nothing, the rule fails on its hits, and the owner looks again. If the reason still holds, the owner sets a new date. We recommend a date 6 to 12 months away. In the last 30 days the gate gives a warning, so the date does not come as a surprise.
+
+Some teams do not want a date, for example for a rule so narrow that its noise will not change. A project can make the date optional with one line in `detproof.toml`:
+
+```toml
+budget_expiry = "optional"
+```
+
+A budget with no date then holds until a person changes it. The owner is always required.
+
+`detproof check --base-ref` lists each new or changed budget beside the waivers, so a reviewer sees it ([waivers.md](waivers.md)).
+
+When a rule is over its budget, first try to improve the rule. Never remove records from the corpus to make a rule pass: the corpus is the measure.
+
+A rule whose log source has no slice was not measured at all. The gate fails it and asks for a slice. If no such records can be had, a person writes `unscored: <reason>` in the budget, with an owner and an expiry date as above.
 
 The gate runs only when the config names a `benign_corpus` folder.
 
@@ -151,18 +167,20 @@ A failure message names the file and the item, and says what to change. Read it 
 | Atom, item | One condition of a rule, named `<block>.<field>`. `detproof cases --atoms RULE.yml` lists them. |
 | Base ref | The branch that a change will merge into. detproof compares waivers with it. |
 | Benign corpus | A folder of log records of normal activity, split into slices. |
-| Budget | How many hits on the benign corpus a rule may raise, with the reason. |
+| Budget | How many hits on the benign corpus a rule may raise, with the reason, the owner and an expiry date. |
 | Case | A small test: events and a claim about what the rule does with them. |
 | Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
 | Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
 | Digest | A fingerprint of the parts of a rule that decide what it matches. A waiver holds one. |
 | Emulation | A safe, repeatable run of the attack technique that produces log records. |
 | Evidence | Log records of an emulation (attack file) with a control (benign file). |
+| Expiry date | The last day on which a waiver or a budget holds (`expires`). After it a person must look again. |
 | Gate | One check that `detproof check` runs. |
 | Hard baseline | A benign file that holds a record that is almost the attack. |
 | Hit | One alert of a rule. On the benign corpus each hit is a false alarm. |
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
+| Owner | The person or team that approved a waiver or a budget, and that reviews it when it expires. |
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
