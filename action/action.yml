@@ -4,6 +4,13 @@ inputs:
   config:
     description: Path to detproof.toml
     default: detproof.toml
+  base-ref:
+    description: >-
+      A ref of git to compare the waivers with. Each waiver that was added or changed
+      is printed and annotated. Default for a pull request: its base branch, which the
+      action fetches from origin. A ref that you set must be in the checkout. Set it
+      to "none" to leave the comparison out.
+    default: ""
 runs:
   using: composite
   steps:
@@ -17,4 +24,17 @@ runs:
     - shell: bash
       env:
         DETPROOF_CONFIG: ${{ inputs.config }}
-      run: detproof check --config "$DETPROOF_CONFIG"
+        DETPROOF_BASE_REF: ${{ inputs.base-ref }}
+        DETPROOF_PR_BASE: ${{ github.base_ref }}
+      run: |
+        base="$DETPROOF_BASE_REF"
+        if [ -z "$base" ] && [ -n "$DETPROOF_PR_BASE" ]; then
+          base="origin/$DETPROOF_PR_BASE"
+          git fetch --quiet --no-tags --depth=1 origin \
+            "+refs/heads/$DETPROOF_PR_BASE:refs/remotes/origin/$DETPROOF_PR_BASE"
+        fi
+        if [ -n "$base" ] && [ "$base" != "none" ]; then
+          detproof check --config "$DETPROOF_CONFIG" --base-ref "$base"
+        else
+          detproof check --config "$DETPROOF_CONFIG"
+        fi

@@ -1,5 +1,6 @@
 """The sufficiency gate on planted rules: each weak set of checks fails with its reason."""
 
+import datetime
 import json
 import os
 import tempfile
@@ -69,7 +70,8 @@ class Planted(unittest.TestCase):
         return " | ".join(m for c, m in r.failures if c == check)
 
     def waiver(self, check, digest=None, **extra):
-        return {"check": check, "reason": "planted reason",
+        return {"check": check, "owner": "detection-team", "reason": "planted reason",
+                "expires": "2999-01-01",
                 "digest": digest or sufficiency.detection_digest(self.path), **extra}
 
 
@@ -173,6 +175,31 @@ class Waivers(Planted):
         before = sufficiency.detection_digest(self.path)
         self.write({**self.SURFACE_ONLY, "title": "Another title", "description": "more"})
         self.assertEqual(sufficiency.detection_digest(self.path), before)
+
+    def test_a_waiver_that_expired_excuses_nothing(self):
+        self.write(self.SURFACE_ONLY, self.surface_cases())
+        day = sufficiency.today()
+        one = datetime.timedelta(days=1)
+        r = self.report([self.waiver("chokepoint", expires=(day - one).isoformat())])
+        message = self.failures(r, "negatives")
+        self.assertIn(f"expired on {day - one} (owner: detection-team)", message)
+        self.assertIn("sets a new `expires` date", message)
+        self.assertIn("every positive item reads a surface field", message)
+
+    def test_a_waiver_holds_on_its_last_day_and_warns_before_it(self):
+        self.write(self.SURFACE_ONLY, self.surface_cases())
+        day = sufficiency.today()
+        for days, warns in ((0, True), (sufficiency.EXPIRES_SOON, True),
+                            (sufficiency.EXPIRES_SOON + 1, False)):
+            expires = (day + datetime.timedelta(days=days)).isoformat()
+            r = self.report([self.waiver("chokepoint", expires=expires)])
+            self.assertEqual(r.failures, [])
+            self.assertEqual(any(f"expires on {expires}" in m for _, m in r.warnings), warns)
+
+    def test_days_left(self):
+        waiver = {"expires": "2027-03-10"}
+        self.assertEqual(sufficiency.days_left(waiver, datetime.date(2027, 3, 10)), 0)
+        self.assertEqual(sufficiency.days_left(waiver, datetime.date(2027, 3, 11)), -1)
 
     def test_a_stale_chokepoint_waiver_warns(self):
         self.write(RULE, [POSITIVE, NEAR_A0])

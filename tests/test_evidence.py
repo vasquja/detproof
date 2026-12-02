@@ -114,12 +114,16 @@ class Gate(Planted):
         attack = {**ATTACK, "eventSource": "signin"}
         benign = {**attack, "eventName": "GetSigninToken"}
         self.failed(self.entry(attack=(attack,), benign=(benign,)), "hard", "holds no near-miss")
-        waiver = {"check": "chokepoint", "reason": "r", "digest": "0" * 64}
+        waiver = {"check": "chokepoint", "owner": "o", "reason": "r", "expires": "2999-01-01",
+                  "digest": "0" * 64}
         self.failed(self.entry(attack=(attack,), benign=(benign,), waivers=[waiver]),
                     "hard", "holds no near-miss")
         waiver["digest"] = sufficiency.detection_digest(self.path)
         e = self.entry(attack=(attack,), benign=(benign,), waivers=[waiver])
         self.assertEqual("PASS", e.status)
+        waiver["expires"] = "2020-01-01"
+        self.failed(self.entry(attack=(attack,), benign=(benign,), waivers=[waiver]),
+                    "hard", "holds no near-miss")
 
     def test_flip_that_no_attack_match_differs_on_does_not_count(self):
         # The rule has two branches; the attack uses the first, the benign record is

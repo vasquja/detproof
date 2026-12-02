@@ -52,6 +52,8 @@ Waivers live in the rule's proof sidecar (<stem>.proof.yml):
     waivers:
       - check: chokepoint          # or: presence
         reason: the record kind itself is the technique, because ...
+        owner: <person or team>    # who approved it, and reviews it when it expires
+        expires: <YYYY-MM-DD>      # the last day (UTC) on which it holds
         digest: <sha256>           # detection_digest() of the rule that was approved
         base: <name>               # chokepoint only: one base of a correlation
 
@@ -59,9 +61,13 @@ A waiver holds the digest of the rule content that a human approved (the name, i
 logsource, detection and correlation blocks of each YAML document; not comments,
 title or description). When the rule changes, the digest no longer matches and the
 waiver stops excusing it: the failure prints the new digest, so a human reviews
-the changed rule and approves it again.
+the changed rule and approves it again. A waiver also stops on the day after its
+`expires` date, so each one is looked at again: the rule fails until its owner
+reviews it and sets a new date. A waiver within EXPIRES_SOON days of that date
+gives a warning.
 """
 
+import datetime
 import hashlib
 import json
 import statistics
@@ -94,6 +100,18 @@ SURFACE_FIELDS = frozenset({
 })
 
 FAILING = ("loads", "positive", "cases", "negatives")
+EXPIRES_SOON = 14  # days before `expires` from which a waiver gives a warning
+
+
+def today():
+    """The current date (UTC): what `expires` is compared with."""
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def days_left(waiver, on=None):
+    """The days that the waiver still holds after `on` (today): 0 on its `expires`
+    date, negative when it has expired."""
+    return (datetime.date.fromisoformat(str(waiver["expires"])) - (on or today())).days
 
 
 def detection_digest(path):
@@ -234,6 +252,18 @@ def _waivers(r, rule, proof, path, proof_name):
             r.fail("negatives", f"{label} in `{proof_name}`: the rule has no correlation base "
                                 f"named {base!r}; remove or rename the waiver")
             continue
+        left = days_left(waiver)
+        if left < 0:
+            r.fail("negatives", f"{label} in `{proof_name}` expired on {waiver['expires']} "
+                                f"(owner: {waiver['owner']}), so it no longer excuses the "
+                                f"rule. {waiver['owner']} reviews the rule and, if the reason "
+                                f"still holds ({waiver['reason']}), sets a new `expires` date; "
+                                "otherwise give the rule the negative that it lacks")
+            continue
+        if left <= EXPIRES_SOON:
+            r.warn("negatives", f"{label} in `{proof_name}` expires on {waiver['expires']} "
+                                f"(in {left} day(s)); after that day the rule fails until "
+                                f"{waiver['owner']} reviews it")
         now = now or detection_digest(path)
         if waiver["digest"] != now:
             r.fail("negatives", f"{label} in `{proof_name}` was approved for rule digest "
@@ -336,7 +366,8 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
                             "is the shape a rule takes when it loses its argument (a flag, a "
                             "provenance field, a policy pattern): restore it. Only if the "
                             "record kind itself is the technique may a human add a "
-                            f"`chokepoint` waiver to `{proof_name}`, with the reason and the "
+                            f"`chokepoint` waiver to `{proof_name}`, with an owner, the "
+                            "reason, an `expires` date and the "
                             f"digest \"{detection_digest(path)}\"")
     if "chokepoint" in held and rule.is_correlation:
         r.warn("negatives", "a chokepoint waiver names the correlation itself, but the check "
@@ -448,7 +479,8 @@ def _check_bases(r, rule, surface, waived, proof_name):
                                 "of the argument. This is the shape a base takes when it loses "
                                 "its argument: restore it. Only if the record kind itself is "
                                 "that step of the technique may a human add a `chokepoint` "
-                                f"waiver with `base: {ref}` to `{proof_name}`, with the reason")
+                                f"waiver with `base: {ref}` to `{proof_name}`, with an owner, "
+                                "the reason and an `expires` date")
         elif disc and ref in waived:
             r.warn("negatives", f"a chokepoint waiver names base:{ref}, but the base has "
                                 "discriminating items (" + ", ".join(disc) + "); remove the "

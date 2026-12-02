@@ -507,10 +507,12 @@ def _explained(fn):
 
 
 def chokepoint_holds(rule_path, proof):
-    """Does the proof sidecar hold a chokepoint waiver for the rule as it is now?"""
+    """Does the proof sidecar hold a chokepoint waiver for the rule as it is now,
+    that has not expired?"""
     digest = None
     for waiver in (proof or {}).get("waivers", ()):
-        if waiver["check"] == "chokepoint" and waiver.get("base") is None:
+        if (waiver["check"] == "chokepoint" and waiver.get("base") is None
+                and sufficiency.days_left(waiver) >= 0):
             digest = digest or sufficiency.detection_digest(rule_path)
             if waiver["digest"] == digest:
                 return True

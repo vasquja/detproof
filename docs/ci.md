@@ -45,6 +45,35 @@ jobs:
           config: detproof.toml
 ```
 
+## Waivers in review
+
+A waiver excuses a rule from a check, and it lives in the rule's proof sidecar ([definition-of-done.md](definition-of-done.md)). To see each waiver that a change adds or alters, give `detproof check` the base of the change:
+
+```bash
+detproof check --base-ref origin/main
+```
+
+```text
+== waivers (compared with origin/main)
+ADDED   rules/my_rule.proof.yml: chokepoint waiver, owner detection-team, expires 2027-06-30: The record kind itself is the technique, because ...
+1 waiver(s) added or changed: a waiver is a human decision, so a person approves each one in review.
+```
+
+The report fails nothing. A ref that git cannot read gives exit code 2.
+
+The action does this for each pull request: it fetches the base branch, compares with it, and annotates the file of each such waiver. Set the input `base-ref` to another ref that the checkout holds, or to `none` to leave the comparison out.
+
+### A hard control: CODEOWNERS
+
+The report shows a new waiver; it does not stop one. A team that wants a named approver for each waiver adds a `CODEOWNERS` file and turns on "Require review from Code Owners" in the branch protection or ruleset of the default branch:
+
+```text
+# .github/CODEOWNERS
+*.proof.yml   @your-org/detection-leads
+```
+
+The proof sidecar also holds the evidence entries and the budget of a rule, so the code owners then review those changes too.
+
 ## Path filters
 
 `detproof paths` prints each file the gates read, relative to the config file: the config, the rule files and their sidecars. Use it to decide in a workflow whether a change needs the check, in place of a path list kept by hand.

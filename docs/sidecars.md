@@ -45,9 +45,13 @@ evidence:
       fields: [userIdentity.arn]
 waivers:
   - check: chokepoint        # or: presence
+    owner: detection-team    # who approved it, and reviews it when it expires
     reason: The record kind itself is the technique, because ...
+    expires: 2027-06-30      # the last day (UTC) on which the waiver holds
     digest: 0f3c...          # 64 hex digits: the gate prints the digest to write
     base: toy_open           # chokepoint only: one base of a correlation rule
 ```
+
+Each waiver needs `check`, `owner`, `reason`, `expires` and `digest`. Write the digest in quotes.
 
 The sufficiency gate reads `waivers`, and the evidence gate reads `evidence` ([definition-of-done.md](definition-of-done.md)). The fields `budget` and `defects` are drafts that no gate reads yet.
