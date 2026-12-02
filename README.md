@@ -26,6 +26,17 @@ detproof check --config examples/cloud-minimal/detproof.toml
 
 In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run `detproof check`.
 
+## Documentation
+
+| Page | Read it for |
+| --- | --- |
+| [docs/concepts.md](docs/concepts.md) | Start here: what each check is for, in plain language, and a glossary. |
+| [docs/waivers.md](docs/waivers.md) | What a waiver is, when to use one, when it expires, and how reviewers see a new one. |
+| [docs/sidecars.md](docs/sidecars.md) | The format of the files beside a rule. |
+| [docs/definition-of-done.md](docs/definition-of-done.md) | Each check and when it fails. |
+| [docs/ci.md](docs/ci.md) | The config file, GitHub Actions, and waivers in review. |
+| [docs/semantics.md](docs/semantics.md) | How a rule is evaluated. |
+
 ## Status
 
 Pre-release. The cases, sufficiency and evidence gates work today ([docs/definition-of-done.md](docs/definition-of-done.md)). v0.1 adds benign budget and regex lint. See [docs/roadmap.md](docs/roadmap.md).

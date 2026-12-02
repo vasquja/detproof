@@ -30,7 +30,7 @@ For a **correlation rule** the check runs on each base rule. A negative counts f
 
 ### Waivers
 
-Two shapes of rule cannot pass `negatives`, and a person may waive each in the rule's proof sidecar ([sidecars.md](sidecars.md)):
+[waivers.md](waivers.md) explains waivers from the start, with an example. In short: two shapes of rule cannot pass `negatives`, and a person may waive each in the rule's proof sidecar ([sidecars.md](sidecars.md)):
 
 - `chokepoint`: every positive item reads a surface field, and the record kind itself is the technique. The rule still needs a verified negative.
 - `presence`: the rule has one positive item and no filter, so no one-flip negative exists.

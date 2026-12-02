@@ -1,0 +1,126 @@
+# Concepts
+
+This page explains the ideas and the words of detproof in plain language. Read it first. The other pages are reference:
+
+- [sidecars.md](sidecars.md): the format of the files beside a rule.
+- [definition-of-done.md](definition-of-done.md): each check and when it fails.
+- [waivers.md](waivers.md): exceptions to a check.
+- [ci.md](ci.md): the config file and how to run detproof in CI.
+
+## The problem
+
+A detection rule can look right and be wrong. It can fail to fire on the real attack. It can fire on normal activity. It can pass its tests only because the tests are too easy. A person who reads the rule does not see these faults.
+
+detproof replaces "the rule looks right" with checks that a machine runs. Each check is called a **gate**. A rule is done when each gate passes.
+
+## The files
+
+Your repository keeps its Sigma rules. Beside each rule file `my_rule.yml` you can put two more files. They are called **sidecars**, because they travel with the rule.
+
+| File | What it holds |
+| --- | --- |
+| `my_rule.cases.jsonl` | Small test events that a person wrote, each with what the rule must do. |
+| `my_rule.proof.yml` | Pointers to recorded log files (evidence), and waivers. |
+
+One file `detproof.toml` at the top says where the rules are. The command `detproof check` reads it and runs the gates.
+
+## Gate 1: cases
+
+A **case** is one line of the cases file: a few events and a claim about them.
+
+```json
+{"name": "login-no-mfa", "kind": "positive", "why": "a login without MFA is the behavior", "events": [{"eventName": "ConsoleLogin", "additionalEventData": {"MFAUsed": "No"}}]}
+```
+
+The `kind` is the claim:
+
+| Kind | The claim | In plain words |
+| --- | --- | --- |
+| `positive` | The rule fires. | This is the attack. |
+| `near-miss` | The rule does not fire, and one changed detail would make it fire. | This is almost the attack. |
+| `filtered` | The rule does not fire, only because an allowlist (a `not` part of the rule) excludes it. | This looks like the attack and is an accepted exception. |
+| `confounder` | The rule does not fire, and part of the rule matches. | This is related and is no attack. |
+| `benign` | The rule does not fire. | This is normal activity. |
+
+The cases gate does not trust the claim. It runs the rule with a real Sigma backend and checks the claim itself. For a `near-miss` it changes the one detail that the case names (in `breaks`) and confirms that the rule then fires. So an unrelated event cannot pass as a near-miss.
+
+## Gate 2: sufficiency
+
+The cases gate checks that each test is true. The **sufficiency** gate checks that the tests are enough.
+
+Think of a rule that should fire when a user logs in **without MFA**. Someone deletes the MFA condition by accident. The rule now fires on every login. A test that only checks "a file listing does not fire the rule" still passes. The tests did not catch the fault.
+
+A near-miss catches it: the same login **with** MFA must not fire. The broken rule fires on it, and the test fails. So the sufficiency gate asks each rule for:
+
+- one positive that passes, and
+- one near-miss or filtered case that breaks a detail that matters.
+
+Two words describe which details matter:
+
+- A **surface field** says what kind of record this is: the event name, the system call, the API verb. Changing it gives a different kind of record.
+- A **discriminating item** is a condition on any other field: an argument, a flag, who did it, what the policy says. It separates the attack from normal records of the same kind.
+
+A near-miss must break a discriminating item or an allowlist. A near-miss that only changes the kind of record does not count, because the rule with its important condition deleted would pass that test too.
+
+Some correct rules cannot satisfy this gate, for example a rule that fires on every record of one kind on purpose. For those a person writes a **waiver**: see [waivers.md](waivers.md).
+
+## Gate 3: evidence
+
+A case is an event that a person typed. **Evidence** is a file of log records from a real or recorded run of the attack. It answers: "does the rule fire on what the attack really writes?"
+
+An evidence entry in the proof sidecar names two files:
+
+```yaml
+evidence:
+  - attack: ../evidence/my_rule/attack.json
+    benign: ../evidence/my_rule/benign.json
+    marker:
+      value: demo-nomfa-user
+      fields: [userIdentity.userName]
+```
+
+- The **attack file** holds the records of the attack run. The rule must fire on it.
+- The **benign file** is the control: records of normal activity. The rule must not fire on it.
+- The **marker** is a value that the attack run puts in its own records, such as the name of the test user. A match counts only when the record carries the marker. Without it, the rule could fire on some other record in the file, and the check would pass for the wrong reason.
+
+The gate also asks that the benign file is a **hard baseline**. A benign file of unrelated records proves nothing: every rule is quiet on it, also a broken rule. So one record or more in the benign file must be almost the attack: a copy of an attack record with one important detail changed. The usual way to make one is to copy the attack record and change the value that the rule depends on.
+
+A rule with no evidence entry is not checked by this gate.
+
+## What the output means
+
+`detproof check` prints one section for each gate, and one line for each rule or entry.
+
+| You see | Meaning |
+| --- | --- |
+| `ok` or `PASS` | The check holds. |
+| `WARN` | The check holds, and something needs attention soon. A warning does not fail the run. |
+| `FAIL` | The check does not hold. The lines below say what failed and what to do. |
+| `Gates not run: ...` | Gates that are off in the config, or that this version does not have yet. |
+| `PASSED: ...` or `FAILED: ...` | The result of the run, with the gates that passed or failed. |
+
+The exit code is 0 when each gate passes, 1 when a gate fails, and 2 when detproof cannot load the project.
+
+A failure message names the file and the item, and says what to change. Read it before you change something. Do not make a check pass by weakening a test or relabeling a case: fix the rule, or fix the test so that it is true.
+
+## Glossary
+
+| Word | Meaning |
+| --- | --- |
+| Allowlist, filter | A `not` part of a rule that excludes known good activity. |
+| Atom, item | One condition of a rule, named `<block>.<field>`. `detproof cases --atoms RULE.yml` lists them. |
+| Base ref | The branch that a change will merge into. detproof compares waivers with it. |
+| Case | A small test: events and a claim about what the rule does with them. |
+| Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
+| Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
+| Digest | A fingerprint of the parts of a rule that decide what it matches. A waiver holds one. |
+| Emulation | A safe, repeatable run of the attack technique that produces log records. |
+| Evidence | Log records of an emulation (attack file) with a control (benign file). |
+| Gate | One check that `detproof check` runs. |
+| Hard baseline | A benign file that holds a record that is almost the attack. |
+| Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
+| Near-miss | An event that is one changed detail away from firing the rule. |
+| Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
+| Surface field | A field that says what kind of record this is, not what makes it an attack. |
+| Verified negative | A near-miss or filtered case that detproof has confirmed by flipping the one detail. |
+| Waiver | A written, temporary exception to a check for one rule, approved by a person. |

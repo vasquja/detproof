@@ -1,0 +1,2 @@
+{"name": "trail-deleted", "kind": "positive", "why": "deleting a trail is the behavior the rule names", "events": [{"eventSource": "cloudtrail.amazonaws.com", "eventName": "DeleteTrail", "userIdentity": {"userName": "alice"}}]}
+{"name": "trail-described", "kind": "near-miss", "breaks": ["selection.eventName"], "why": "reading a trail is not deleting it", "events": [{"eventSource": "cloudtrail.amazonaws.com", "eventName": "DescribeTrails", "userIdentity": {"userName": "alice"}}]}
