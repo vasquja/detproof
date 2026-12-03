@@ -83,6 +83,78 @@ The report shows a new waiver; it does not stop one. A team that wants a named a
 
 The proof sidecar also holds the evidence entries and the budget of a rule, so the code owners then review those changes too.
 
+## Reports for other tools
+
+The text that `detproof check` prints is for a person. For a tool, the check can also write the same results to a file:
+
+```bash
+detproof check --report-json detproof.json --report-junit detproof.xml --report-sarif detproof.sarif
+```
+
+| Option | Format | Use it for |
+| --- | --- | --- |
+| `--report-json FILE` | One JSON document | Your own scripts and dashboards. |
+| `--report-junit FILE` | JUnit XML | The test view of a CI system (GitLab, Jenkins, Azure Pipelines and others). One test suite for each gate, one test case for each rule. |
+| `--report-sarif FILE` | SARIF 2.1.0 | Code scanning. GitHub shows each failure and each warning on the rule file in the pull request. |
+
+A report changes nothing else: the text and the exit code stay the same. A report that cannot be written gives exit code 2.
+
+Each format holds one **result** for each gate and each rule file:
+
+```json
+{
+  "gate": "regex_lint",
+  "file": "rules/my_rule.yml",
+  "status": "fail",
+  "findings": [
+    {"level": "fail", "check": "portable", "message": "detection.selection.CommandLine|re: shorthand \\d ..."}
+  ]
+}
+```
+
+- `status` is `pass`, `warn`, `fail`, or `skip`. `skip` says that the gate had nothing to check for this file, for example a rule that names no evidence.
+- `file` is relative to the config file. In SARIF it is relative to the top of the git repository, as code scanning needs.
+- A problem of the project itself has the gate `project`, and a problem of the benign corpus is a result on the config file.
+
+The top of the JSON document says how the run ended:
+
+```json
+{
+  "schema": 1,
+  "detproof": "0.0.1",
+  "passed": false,
+  "gates": {"cases": "passed", "sufficiency": "passed", "evidence": "passed", "benign": "passed", "regex_lint": "failed"},
+  "gates_not_run": [],
+  "failed": ["regex_lint"],
+  "counts": {"pass": 4, "warn": 0, "fail": 1, "skip": 0},
+  "results": []
+}
+```
+
+`schema` changes when a field is removed or changes its meaning. New fields can come without a change of `schema`.
+
+With the action, name the files in its inputs. This workflow sends the SARIF report to code scanning, also when the check fails:
+
+```yaml
+jobs:
+  detproof:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vasquja/detproof/action@main
+        with:
+          sarif-file: detproof.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: detproof.sarif
+```
+
+The inputs `junit-file` and `json-file` do the same for the other formats.
+
 ## Path filters
 
 `detproof paths` prints each file the gates read, relative to the config file: the config, the rule files, their sidecars, the evidence files and the benign corpus. Use it to decide in a workflow whether a change needs the check, in place of a path list kept by hand.

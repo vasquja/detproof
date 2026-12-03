@@ -15,64 +15,82 @@ def _load(config):
         return None
 
 
-def check(config, out=print, base_ref=None):
+def check(config, out=print, base_ref=None, reports=None):
     """Run each gate that is on. Exit code 0: each gate passes; 1: a gate fails;
-    2: the project cannot be loaded. With `base_ref`, also print the waivers and budgets that
-    differ from that ref of git (2 when git cannot read the ref)."""
+    2: the project cannot be loaded. With `base_ref`, also print the waivers and
+    budgets that differ from that ref of git (2 when git cannot read the ref).
+    `reports` maps a format (json, junit, sarif) to the file to write it to."""
     from . import project as project_module
+    from . import report
     project = _load(config)
     if project is None:
         return 2
-    failed = []
+    failed, results = [], []
+    rel = project.relative
+    config_file = rel(project.config_path)
     if project.orphans:
         for path in project.orphans:
-            out(f"ERROR {project.relative(path)}: a sidecar with no rule file beside it")
+            out(f"ERROR {rel(path)}: a sidecar with no rule file beside it")
+            results.append(report.result("project", rel(path), [
+                ("orphan", "a sidecar with no rule file beside it")]))
         failed.append("project")
     if "cases" in project.gates:
         from .gates import cases
         out(f"== cases ({len(project.rules)} rule file(s))")
-        if cases.run([rule.path for rule in project.rules], out=out, name=project.relative):
+        found = {}
+        if cases.run([rule.path for rule in project.rules], out=out, name=rel, collect=found):
             failed.append("cases")
+        results += [report.result("cases", rel(path), problems or (), skip=problems is None)
+                    for path, problems in found.items()]
     if "sufficiency" in project.gates:
         from .gates import sufficiency
         out(f"== sufficiency ({len(project.rules)} rule file(s))")
         surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
-        code, _ = sufficiency.run([(rule.path, rule.proof) for rule in project.rules],
-                                  surface=surface, out=out, name=project.relative,
-                                  root=project.root)
+        code, found = sufficiency.run([(rule.path, rule.proof) for rule in project.rules],
+                                      surface=surface, out=out, name=rel, root=project.root)
         if code:
             failed.append("sufficiency")
+        results += [report.result("sufficiency", r.name, r.failures, r.warnings) for r in found]
     if "evidence" in project.gates:
         from .gates import evidence, sufficiency
         named = [rule for rule in project.rules if (rule.proof or {}).get("evidence")]
         out(f"== evidence ({len(named)} of {len(project.rules)} rule file(s) name evidence)")
         surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
-        code, _ = evidence.run([(rule.path, rule.proof) for rule in project.rules],
-                               surface=surface, out=out, name=project.relative,
-                               root=project.root)
+        code, found = evidence.run([(rule.path, rule.proof) for rule in project.rules],
+                                   surface=surface, out=out, name=rel, root=project.root)
         if code:
             failed.append("evidence")
+        for path, entries in found.items():
+            problems = [(check, f"[{e.attack} / {e.benign}] {message}")
+                        for e in entries for check, message in e.failures]
+            results.append(report.result("evidence", rel(path), problems, skip=not entries))
     if "benign" in project.gates:
         from .gates import benign
         out(f"== benign ({len(project.rules)} rule file(s))")
         try:
-            slices = benign.load_corpus(project.benign_corpus, project.relative)
+            slices = benign.load_corpus(project.benign_corpus, rel)
         except benign.CorpusError as e:
             out(f"ERROR {e}")
             failed.append("benign")
+            results.append(report.result("benign", config_file, [("corpus", str(e))]))
         else:
-            code, _ = benign.run([(rule.path, rule.proof) for rule in project.rules], slices,
-                                 out=out, name=project.relative)
+            code, found = benign.run([(rule.path, rule.proof) for rule in project.rules], slices,
+                                     out=out, name=rel)
             if code:
                 failed.append("benign")
+            results += [report.result("benign", s.name, s.failures, s.warnings) for s in found]
     if "regex_lint" in project.gates:
         from .gates import regex_lint
         out(f"== regex_lint ({len(project.rules)} rule file(s))")
-        code, _ = regex_lint.run([rule.path for rule in project.rules],
-                                 require_re2=project.require_re2, out=out,
-                                 name=project.relative)
+        code, found = regex_lint.run([rule.path for rule in project.rules],
+                                     require_re2=project.require_re2, out=out, name=rel)
         if code:
             failed.append("regex_lint")
+        if code and not found:
+            results.append(report.result("regex_lint", config_file, [
+                ("re2", "the config sets `require_re2`, and the re2 module is missing")]))
+        results += [report.result("regex_lint", rel(path), problems)
+                    for path, (_, problems) in found.items()]
     if base_ref:
         from . import waivers
         try:
@@ -87,6 +105,16 @@ def check(config, out=print, base_ref=None):
             + (" (the config names no benign_corpus)"
                if g == "benign" and not project.benign_corpus else "")
             for g in off))
+    if reports:
+        doc = report.document(results, list(project.gates), failed, off)
+        texts = {"json": lambda: report.to_json(doc), "junit": lambda: report.to_junit(doc),
+                 "sarif": lambda: report.to_sarif(doc, report.repository_prefix(project.root))}
+        for kind, path in reports.items():
+            try:
+                report.write(path, texts[kind]())
+            except OSError as e:
+                print(f"ERROR the {kind} report cannot be written: {e}", file=sys.stderr)
+                return 2
     if failed:
         out("FAILED: " + ", ".join(failed))
         return 1
@@ -118,6 +146,10 @@ def main(argv=None):
         "--base-ref", metavar="REF",
         help="also print each waiver and budget that was added or changed compared with this "
              "ref of git (for a pull request: its base branch, for example origin/main)")
+    for kind, what in (("json", "JSON"), ("junit", "JUnit XML"), ("sarif", "SARIF 2.1.0")):
+        sub.choices["check"].add_argument(
+            f"--report-{kind}", metavar="FILE",
+            help=f"also write the results as {what} to this file")
     cases = sub.add_parser("cases", help="run the test cases beside the given rule files "
                                          "(<stem>.cases.jsonl), without a project config")
     cases.add_argument("rules", nargs="+", metavar="RULE.yml", help="rule files")
@@ -126,7 +158,9 @@ def main(argv=None):
                        help="list each rule's condition atoms (for `breaks`) and exit")
     args = parser.parse_args(argv)
     if args.command == "check":
-        return check(args.config, base_ref=args.base_ref)
+        reports = {kind: getattr(args, f"report_{kind}") for kind in ("json", "junit", "sarif")
+                   if getattr(args, f"report_{kind}")}
+        return check(args.config, base_ref=args.base_ref, reports=reports)
     if args.command == "paths":
         return paths(args.config)
     from .gates import cases as gate

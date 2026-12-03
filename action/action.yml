@@ -11,6 +11,17 @@ inputs:
       action fetches from origin. A ref that you set must be in the checkout. Set it
       to "none" to leave the comparison out.
     default: ""
+  sarif-file:
+    description: >-
+      Write the failures and warnings as SARIF 2.1.0 to this file, for the code scanning
+      of GitHub (upload it with github/codeql-action/upload-sarif).
+    default: ""
+  junit-file:
+    description: Write the results as JUnit XML to this file.
+    default: ""
+  json-file:
+    description: Write the results as JSON to this file.
+    default: ""
 runs:
   using: composite
   steps:
@@ -26,7 +37,14 @@ runs:
         DETPROOF_CONFIG: ${{ inputs.config }}
         DETPROOF_BASE_REF: ${{ inputs.base-ref }}
         DETPROOF_PR_BASE: ${{ github.base_ref }}
+        DETPROOF_SARIF: ${{ inputs.sarif-file }}
+        DETPROOF_JUNIT: ${{ inputs.junit-file }}
+        DETPROOF_JSON: ${{ inputs.json-file }}
       run: |
+        args=(--config "$DETPROOF_CONFIG")
+        if [ -n "$DETPROOF_SARIF" ]; then args+=(--report-sarif "$DETPROOF_SARIF"); fi
+        if [ -n "$DETPROOF_JUNIT" ]; then args+=(--report-junit "$DETPROOF_JUNIT"); fi
+        if [ -n "$DETPROOF_JSON" ]; then args+=(--report-json "$DETPROOF_JSON"); fi
         base="$DETPROOF_BASE_REF"
         if [ -z "$base" ] && [ -n "$DETPROOF_PR_BASE" ]; then
           base="origin/$DETPROOF_PR_BASE"
@@ -34,7 +52,6 @@ runs:
             "+refs/heads/$DETPROOF_PR_BASE:refs/remotes/origin/$DETPROOF_PR_BASE"
         fi
         if [ -n "$base" ] && [ "$base" != "none" ]; then
-          detproof check --config "$DETPROOF_CONFIG" --base-ref "$base"
-        else
-          detproof check --config "$DETPROOF_CONFIG"
+          args+=(--base-ref "$base")
         fi
+        detproof check "${args[@]}"
