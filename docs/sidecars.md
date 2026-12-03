@@ -61,10 +61,14 @@ budget:
   max_hits: 2          # the most hits on the benign corpus that are accepted (default 0)
   mode: enforce        # or shadow: over the budget is a warning only
   why: The nightly backup job reads this secret, and that is expected.
+  owner: detection-team   # who accepted this noise
+  expires: 2027-12-31     # the last day (UTC) on which the budget holds
   # unscored: No benign records of this log source exist yet.
 ```
 
 A budget above zero and a budget in `shadow` mode need a `why`. `unscored` is the reason why no slice of the corpus has the rule's log source; without it such a rule fails.
+
+A budget that accepts something (`max_hits` above zero, `shadow` mode, or `unscored`) also needs an `owner` and an `expires` date. After the date the rule is judged as a rule with no budget, until the owner reviews the budget and sets a new date. A date 6 to 12 months away is usual. With `budget_expiry = "optional"` in the config ([ci.md](ci.md)) a budget may leave `expires` out. A budget of zero in `enforce` mode needs neither field.
 
 ## The benign corpus: `<name>.slice.yml`
 

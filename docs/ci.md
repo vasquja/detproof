@@ -9,6 +9,7 @@ rules = ["rules/**/*.yml"]      # glob patterns of the Sigma rule files
 
 benign_corpus = "benign"        # optional: the folder of benign slices; turns the benign gate on
 surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
+budget_expiry = "required"      # optional: "optional" lets a budget leave its `expires` date out
 
 [gates]
 cases = true                    # a gate that is left out is on when this version has it
@@ -49,23 +50,27 @@ jobs:
           config: detproof.toml
 ```
 
-## Waivers in review
+## Waivers and budgets in review
 
-A waiver excuses a rule from a check, and it lives in the rule's proof sidecar ([definition-of-done.md](definition-of-done.md)). To see each waiver that a change adds or alters, give `detproof check` the base of the change:
+A waiver excuses a rule from a check, and a budget accepts noise of a rule on the benign corpus. Both are decisions of a person, and both live in the rule's proof sidecar ([definition-of-done.md](definition-of-done.md)). To see each waiver and each budget that a change adds or alters, give `detproof check` the base of the change:
 
 ```bash
 detproof check --base-ref origin/main
 ```
 
 ```text
-== waivers (compared with origin/main)
+== waivers and budgets (compared with origin/main)
 ADDED   rules/my_rule.proof.yml: chokepoint waiver, owner detection-team, expires 2027-06-30: The record kind itself is the technique, because ...
+CHANGED rules/other_rule.proof.yml: budget, 2 hit(s) accepted, owner detection-team, expires 2027-12-31 (max_hits changed): The nightly backup job reads this secret.
 1 waiver(s) added or changed: a waiver is a human decision, so a person approves each one in review.
+1 budget(s) added or changed: accepted noise is a human decision, so a person approves each one in review.
 ```
+
+A budget of zero is not listed: it accepts nothing.
 
 The report fails nothing. A ref that git cannot read gives exit code 2.
 
-The action does this for each pull request: it fetches the base branch, compares with it, and annotates the file of each such waiver. Set the input `base-ref` to another ref that the checkout holds, or to `none` to leave the comparison out.
+The action does this for each pull request: it fetches the base branch, compares with it, and annotates the file of each such waiver and budget. Set the input `base-ref` to another ref that the checkout holds, or to `none` to leave the comparison out.
 
 ### A hard control: CODEOWNERS
 

@@ -130,7 +130,7 @@ class Report(Planted):
             code = cli.check(self.config, out=lines.append, base_ref="main")
         text = "\n".join(lines)
         self.assertEqual(code, 0, text)
-        self.assertIn("== waivers (compared with main)", text)
+        self.assertIn("== waivers and budgets (compared with main)", text)
         self.assertIn(f"ADDED   {PROOF}: presence waiver, owner detection-team, expires "
                       "2999-01-01: planted reason", text)
         self.assertIn(f"::warning file=detections/{PROOF},title=detproof%3A waiver added::",
@@ -152,6 +152,51 @@ class Report(Planted):
             code = cli.main(["check", "--config", self.config, "--base-ref", "main"])
         self.assertEqual(code, 0)
         self.assertIn("No waiver was added or changed.", out.getvalue())
+
+
+class Budgets(Planted):
+    """The report also lists each budget that accepts something and that differs."""
+
+    BUDGET = ("budget:\n  max_hits: {hits}\n  why: the nightly backup\n"
+              "  owner: detection-team\n  expires: {expires}\n")
+
+    def budgets(self, ref="main"):
+        return [(kind, path, differ) for kind, path, _, differ
+                in waivers.budget_changes(project.load(self.config), ref)]
+
+    def test_a_budget_of_zero_is_not_reported(self):
+        self.assertEqual(self.budgets(), [])
+
+    def test_a_raised_budget_is_reported_until_the_base_holds_it(self):
+        self.write(self.BUDGET.format(hits=2, expires="2999-01-01"))
+        self.assertEqual(self.budgets(), [("added", PROOF, ())])
+        self.commit("budget")
+        self.assertEqual(self.budgets(), [])
+        self.write(self.BUDGET.format(hits=5, expires="2999-06-01"))
+        self.assertEqual(self.budgets(), [("changed", PROOF, ("max_hits", "expires"))])
+
+    def test_check_prints_the_budget_and_does_not_fail_on_it(self):
+        self.write(self.BUDGET.format(hits=2, expires="2999-01-01"))
+        lines = []
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            code = cli.check(self.config, out=lines.append, base_ref="main")
+        text = "\n".join(lines)
+        self.assertEqual(code, 0, text)
+        self.assertIn(f"ADDED   {PROOF}: budget, 2 hit(s) accepted, owner detection-team, expires "
+                      "2999-01-01: the nightly backup", text)
+        self.assertIn(f"::warning file=detections/{PROOF},title=detproof%3A budget added::", text)
+        self.assertIn("1 budget(s) added or changed", text)
+        self.assertIn("No waiver was added or changed.", text)
+
+    def test_a_budget_with_no_date_says_so(self):
+        with open(self.config, encoding="utf-8") as fh:
+            config = fh.read()
+        self.write('budget_expiry = "optional"\n' + config, "detproof.toml")
+        self.write("budget:\n  unscored: no such records\n  owner: detection-team\n")
+        lines = []
+        waivers.report(project.load(self.config), "main", out=lines.append, annotate=False)
+        self.assertIn(f"ADDED   {PROOF}: budget, not scored, owner detection-team, no expiry "
+                      "date: no such records", lines)
 
 
 if __name__ == "__main__":

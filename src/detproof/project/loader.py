@@ -90,6 +90,7 @@ class Project:
     pipelines: tuple = ()
     surface_fields: tuple = ()
     require_re2: bool = False
+    budget_expiry: str = "required"
     orphans: tuple = field(default=())
 
     def relative(self, path):
@@ -144,28 +145,41 @@ def _discover(root, patterns, config_path):
     return sorted(found)
 
 
-def _load_proof(path):
+def _load_proof(path, budget_expiry="required"):
     try:
         with open(path, encoding="utf-8") as fh:
             proof = yaml.safe_load(fh)
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise ProjectError(f"{path}: not YAML ({str(e).splitlines()[0]})") from None
     try:
-        return check_proof(proof)
+        return check_proof(proof, budget_expiry)
     except ValueError as e:
         raise ProjectError(f"{path}: {e}") from None
 
 
-def check_proof(proof):
+def accepts(budget):
+    """Does the budget accept something that a rule with no budget may not do: hits,
+    hits that only warn, or no score? Such a budget is a decision of a person."""
+    return bool(budget.get("max_hits", 0) > 0 or budget.get("mode") == "shadow"
+                or budget.get("unscored"))
+
+
+def check_proof(proof, budget_expiry="required"):
     """The parsed proof sidecar, checked against the schema; ValueError with the
     problems. YAML reads an unquoted `expires: 2027-01-31` as a date: it is kept as
-    the text YYYY-MM-DD, and a text that is no date of the calendar is refused."""
+    the text YYYY-MM-DD, and a text that is no date of the calendar is refused. A
+    budget that accepts something needs a `why` (for hits), an `owner` and `expires`.
+    With `budget_expiry` "optional" (the config key of that name) it may leave
+    `expires` out."""
     if proof is None:
         proof = {}
     if isinstance(proof, dict) and isinstance(proof.get("waivers"), list):
         for waiver in proof["waivers"]:
             if isinstance(waiver, dict) and type(waiver.get("expires")) is datetime.date:
                 waiver["expires"] = waiver["expires"].isoformat()
+    if isinstance(proof, dict) and isinstance(proof.get("budget"), dict) \
+            and type(proof["budget"].get("expires")) is datetime.date:
+        proof["budget"]["expires"] = proof["budget"]["expires"].isoformat()
     problems = _problems(proof, "proof")
     if not problems:
         for n, waiver in enumerate(proof.get("waivers", ())):
@@ -179,6 +193,24 @@ def check_proof(proof):
                 and not budget.get("why"):
             problems.append("budget: a budget above 0 hits or in shadow mode needs a `why`: "
                             "the reason this noise is accepted")
+        if accepts(budget):
+            needed = ("owner",) if budget_expiry == "optional" else ("owner", "expires")
+            missing = [k for k in needed if not budget.get(k)]
+            if missing:
+                problems.append(
+                    "budget: a budget above 0 hits, in shadow mode or with `unscored` is a "
+                    "decision of a person, so it needs "
+                    + " and ".join(f"`{k}`" for k in missing) + ": "
+                    + ("who accepted it" if needed == ("owner",) else
+                       "who accepted it, and the last day (YYYY-MM-DD) on which it holds "
+                       "before that person reviews it (to make the date optional, set "
+                       '`budget_expiry = "optional"` in the config)'))
+        if budget.get("expires"):
+            try:
+                datetime.date.fromisoformat(budget["expires"])
+            except ValueError:
+                problems.append(f"budget/expires: {budget['expires']!r} is no date of the "
+                                "calendar")
     if problems:
         raise ValueError("; ".join(problems))
     return proof
@@ -229,13 +261,16 @@ def load(config_path=CONFIG_NAME):
     root = os.path.dirname(config_path)
     rule_paths = _discover(root, config["rules"], config_path)
     rules = []
+    budget_expiry = config.get("budget_expiry", "required")
     for path in rule_paths:
         proof_path = path[:-len(".yml")] + PROOF_SUFFIX
-        rules.append(Rule(path, _load_proof(proof_path) if os.path.isfile(proof_path) else None))
+        rules.append(Rule(path, _load_proof(proof_path, budget_expiry)
+                          if os.path.isfile(proof_path) else None))
     corpus = config.get("benign_corpus")
     return Project(config_path=config_path, root=root, rules=tuple(rules), gates=gates,
                    benign_corpus=os.path.join(root, corpus) if corpus else None,
                    pipelines=tuple(config.get("pipelines", ())),
                    surface_fields=tuple(config.get("surface_fields", ())),
                    require_re2=bool(config.get("require_re2", False)),
+                   budget_expiry=budget_expiry,
                    orphans=tuple(_orphans(rule_paths)))

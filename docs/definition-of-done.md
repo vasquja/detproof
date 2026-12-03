@@ -80,7 +80,7 @@ The gate runs when the config names a `benign_corpus` folder ([ci.md](ci.md)). I
 | --- | --- |
 | `loads` | The rule does not compile. |
 | `scored` | No slice has the rule's log source, and the budget gives no `unscored` reason. |
-| `budget` | The rule raises more hits than `max_hits` (0 with no budget). In `shadow` mode this is a warning. |
+| `budget` | The rule raises more hits than `max_hits` (0 with no budget, and 0 when the budget has expired). In `shadow` mode this is a warning. |
 
 A slice has a rule's log source when the product and the service are the same. The category decides only when neither names a service.
 
@@ -95,6 +95,15 @@ FAIL  rules/my_rule.yml: 1 hit(s) on 8 record(s) of 1 slice(s), budget 0
 ```
 
 A budget above zero and a budget in `shadow` mode need a `why`. Do not edit the corpus to silence a rule.
+
+A budget that accepts something (`max_hits` above zero, `shadow` mode, or `unscored`) is a human decision, like a waiver. It names:
+
+- an `owner`: the person or team that accepted it. Always required.
+- an `expires` date: the last day (UTC) on which it holds. From the next day the budget accepts nothing: hits fail the rule, `shadow` no longer softens them, and `unscored` no longer excuses a rule with no slice. The owner reviews it and sets a new date. In the last 30 days the gate gives a warning. An expired budget on a rule that passes without it gives a warning to remove it.
+
+What is normal changes with the environment, usually over months to years. So we recommend a date 6 to 12 months from the review; many teams renew once a year. The gate enforces no shortest or longest period. A project where some budgets need no review date sets `budget_expiry = "optional"` in the config: a budget may then leave `expires` out, and a date that is there is still enforced.
+
+`detproof check --base-ref <ref>` prints each such budget that was added or changed, beside the waivers ([ci.md](ci.md)).
 
 ## The regex lint gate
 
