@@ -119,6 +119,14 @@ A rule whose log source has no slice was not measured at all. The gate fails it 
 
 The gate runs only when the config names a `benign_corpus` folder.
 
+## Gate 5: regex lint
+
+A Sigma rule can hold a regular expression: a pattern for text, in an item whose name ends in `|re`. Each search product reads such patterns in its own way. A pattern that works in one product can be an error in another, or can match other text there.
+
+detproof tests your rule with one engine only. So the **regex lint** gate reads each pattern and accepts only the parts that the common products read in the same way: this is the **portable subset**. For example, it refuses `\d` and tells you to write `[0-9]`, because some engines read `\d` as each digit of each script, not only 0 to 9.
+
+The gate needs no extra file. A rule with no `|re` item passes. [definition-of-done.md](definition-of-done.md) lists what is allowed and what to write in place of each refused part.
+
 ## What the output means
 
 `detproof check` prints one section for each gate, and one line for each rule or entry.
@@ -128,7 +136,7 @@ The gate runs only when the config names a `benign_corpus` folder.
 | `ok` or `PASS` | The check holds. |
 | `WARN` | The check holds, and something needs attention soon. A warning does not fail the run. |
 | `FAIL` | The check does not hold. The lines below say what failed and what to do. |
-| `Gates not run: ...` | Gates that are off in the config, or that this version does not have yet. |
+| `Gates not run: ...` | Gates that are off in the config. |
 | `PASSED: ...` or `FAILED: ...` | The result of the run, with the gates that passed or failed. |
 
 The exit code is 0 when each gate passes, 1 when a gate fails, and 2 when detproof cannot load the project.
@@ -155,7 +163,9 @@ A failure message names the file and the item, and says what to change. Read it 
 | Hit | One alert of a rule. On the benign corpus each hit is a false alarm. |
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
+| Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
+| Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
 | Slice | One file of benign records from one log source, with its descriptor `<name>.slice.yml`. |
 | Surface field | A field that says what kind of record this is, not what makes it an attack. |
 | Verified negative | A near-miss or filtered case that detproof has confirmed by flipping the one detail. |

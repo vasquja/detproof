@@ -16,6 +16,9 @@ dependencies = [
   "jsonschema>=4.18,<5",
 ]
 
+[project.optional-dependencies]
+re2 = ["google-re2>=1.1"]
+
 [project.scripts]
 detproof = "detproof.cli:main"
 

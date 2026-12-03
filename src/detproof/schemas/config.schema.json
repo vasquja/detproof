@@ -50,6 +50,10 @@
       },
       "description": "Turn a gate on or off. A gate that is left out is on when this version implements it. A gate that is set to true and that this version does not implement is an error."
     },
+    "require_re2": {
+      "type": "boolean",
+      "description": "The regex lint gate fails when the RE2 module (google-re2) is not installed. Without it the gate compiles each pattern with RE2 only when the module is there."
+    },
     "surface_fields": {
       "type": "array",
       "items": {
