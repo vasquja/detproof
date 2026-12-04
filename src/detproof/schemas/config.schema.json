@@ -68,6 +68,10 @@
       ],
       "default": "required",
       "description": "required: a budget that accepts something (max_hits above 0, the mode shadow, or unscored) must have an `expires` date. optional: such a budget may leave the date out and then holds until a person changes it. A date that is there is enforced in both cases. The owner is required in both cases."
+    },
+    "benign_scores": {
+      "type": "string",
+      "description": "File of the benign score snapshot: each rule's hits on the benign corpus, written by `detproof scores --write`. With it the benign gate fails when the snapshot is stale. Needs `benign_corpus`."
     }
   }
 }

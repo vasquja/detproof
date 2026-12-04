@@ -1,5 +1,6 @@
 rules = ["rules/*.yml"]
 benign_corpus = "benign"
+benign_scores = "benign/scores.json"
 
 [gates]
 cases = true

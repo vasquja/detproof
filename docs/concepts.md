@@ -135,6 +135,26 @@ A rule whose log source has no slice was not measured at all. The gate fails it 
 
 The gate runs only when the config names a `benign_corpus` folder.
 
+### The score snapshot
+
+A budget leaves room. A rule with a budget of 5 can go from 1 hit to 4, and the gate still passes. So that such a change is not silent, the project can keep a **score snapshot**: one file that records the hits of each rule on the corpus.
+
+```toml
+benign_scores = "benign/scores.json"
+```
+
+The file is in the repository, and a command writes it:
+
+```bash
+detproof scores --write
+```
+
+`detproof check` then fails when the file is **stale**: when it does not match the hits of the rules as they are now. So a change that makes a rule noisier or quieter must also change the file, and the reviewer sees the new number in the diff. The history of the file shows how the noise of each rule moved with time.
+
+With `--base-ref`, the check also lists each rule that raises more or fewer hits than on the branch that the change will merge into. This list fails nothing: the budget decides.
+
+Do not edit the snapshot by hand. Run the command.
+
 ## Gate 5: regex lint
 
 A Sigma rule can hold a regular expression: a pattern for text, in an item whose name ends in `|re`. Each search product reads such patterns in its own way. A pattern that works in one product can be an error in another, or can match other text there.
@@ -188,7 +208,9 @@ A failure message names the file and the item, and says what to change. Read it 
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
 | Report | A file with the results of a run for another tool, in JSON, JUnit or SARIF. |
 | SARIF | A standard file format for the results of code analysis. GitHub shows it as code scanning alerts. |
+| Score snapshot | A file in the repository with the hits of each rule on the benign corpus. `detproof scores --write` writes it. |
 | Slice | One file of benign records from one log source, with its descriptor `<name>.slice.yml`. |
+| Stale | Said of the score snapshot when it does not match the rules and the corpus as they are now. |
 | Surface field | A field that says what kind of record this is, not what makes it an attack. |
 | Verified negative | A near-miss or filtered case that detproof has confirmed by flipping the one detail. |
 | Waiver | A written, temporary exception to a check for one rule, approved by a person. |

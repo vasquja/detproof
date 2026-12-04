@@ -62,7 +62,7 @@ class Load(Planted):
         loaded = project.load(os.path.join("project", "detproof.toml"))
         self.assertEqual(loaded.paths(), ["benign/aws-console-day.jsonl",
                                           "benign/aws-console-day.slice.yml",
-                                          "detproof.toml", f"evidence/{STEM}/attack.json",
+                                          "benign/scores.json", "detproof.toml", f"evidence/{STEM}/attack.json",
                                           f"evidence/{STEM}/benign.json",
                                           f"rules/{STEM}.cases.jsonl",
                                           f"rules/{STEM}.proof.yml", f"rules/{STEM}.yml"])
@@ -158,7 +158,7 @@ class Check(Planted):
         lines = []
         self.assertEqual(cli.paths(self.config, out=lines.append), 0)
         self.assertIn("detproof.toml", lines)
-        self.assertEqual(len(lines), 8)
+        self.assertEqual(len(lines), 9)
 
 
 class Schemas(unittest.TestCase):

@@ -81,6 +81,7 @@ The gate runs when the config names a `benign_corpus` folder ([ci.md](ci.md)). I
 | `loads` | The rule does not compile. |
 | `scored` | No slice has the rule's log source, and the budget gives no `unscored` reason. |
 | `budget` | The rule raises more hits than `max_hits` (0 with no budget, and 0 when the budget has expired). In `shadow` mode this is a warning. |
+| `snapshot` | The config names a `benign_scores` file, and that file is missing, is no snapshot, or is stale: it does not match the scores of this run. |
 
 A slice has a rule's log source when the product and the service are the same. The category decides only when neither names a service.
 
@@ -152,3 +153,32 @@ FAIL  rules/my_rule.yml: 1 problem(s) in 1 `re` value(s)
 The lint cannot remove each difference. Lucene matches a pattern against the whole value, and the other engines search in the value. `.` and `\s` do not match the same characters in each engine. Write a pattern that gives the same result in both readings, for example with `.*` at each open end.
 
 The gate also compiles each pattern with RE2 when the Python module `google-re2` is installed. Set `require_re2 = true` in the config to make a missing module an error ([ci.md](ci.md)).
+
+### The score snapshot
+
+With `benign_scores = "<file>"` in the config, the gate keeps a committed record of each rule's hits ([ci.md](ci.md)). `detproof scores --write` writes the file, and `detproof scores` prints it.
+
+```json
+{
+  "schema": 1,
+  "slices": {
+    "aws-console-day": {"records": 8, "sha256": "<64 hex digits>", "logsource": {"product": "aws", "service": "cloudtrail"}}
+  },
+  "rules": {
+    "rules/my_rule.yml": {"records": 8, "hits": 0, "rate_per_10k": 0.0, "slices": {"aws-console-day": 0}}
+  }
+}
+```
+
+- For a slice: the count of its records, a sha256 digest of its records (it does not depend on the layout of the file), and its log source.
+- For a rule: the records that it was run on, its hits, the hits for each 10,000 records, and the hits on each slice that has its log source. A rule that no slice reads has `"scored": false`.
+
+The file is stale when a rule, a slice or a count differs. The failure lists what differs:
+
+```text
+FAIL  benign/scores.json: the benign score snapshot is stale: it does not match the rules and the corpus as they are. Run `detproof scores --write` and commit the file, so that the change shows in review
+        slice aws-console-day: its records or its log source changed
+        rules/my_rule.yml: 2 hit(s) now, 0 hit(s) in the snapshot
+```
+
+The snapshot does not replace the budget. The budget says how much noise is accepted. The snapshot makes each change of the noise show in review, also a change inside the budget.
