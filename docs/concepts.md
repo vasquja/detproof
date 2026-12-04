@@ -157,6 +157,8 @@ The gate needs no extra file. A rule with no `|re` item passes. [definition-of-d
 
 The exit code is 0 when each gate passes, 1 when a gate fails, and 2 when detproof cannot load the project.
 
+The same results can go to a file for another tool: JSON for your own scripts, JUnit for the test view of a CI system, and SARIF for code scanning on GitHub. See [ci.md](ci.md).
+
 A failure message names the file and the item, and says what to change. Read it before you change something. Do not make a check pass by weakening a test or relabeling a case: fix the rule, or fix the test so that it is true.
 
 ## Glossary
@@ -184,6 +186,8 @@ A failure message names the file and the item, and says what to change. Read it 
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
+| Report | A file with the results of a run for another tool, in JSON, JUnit or SARIF. |
+| SARIF | A standard file format for the results of code analysis. GitHub shows it as code scanning alerts. |
 | Slice | One file of benign records from one log source, with its descriptor `<name>.slice.yml`. |
 | Surface field | A field that says what kind of record this is, not what makes it an attack. |
 | Verified negative | A near-miss or filtered case that detproof has confirmed by flipping the one detail. |

@@ -375,32 +375,42 @@ def atoms(rule_paths, out=print):
     return 0
 
 
-def run(rule_paths, explain_all=False, out=print, name=None):
+def run(rule_paths, explain_all=False, out=print, name=None, collect=None):
     """Run the sidecar of each rule file and print one line for each case. Returns the
     exit code: 1 when a case fails, a line of a sidecar is no case, or a rule file is
     missing; else 0. A rule without a sidecar is a NONE line, not a failure: the
     sufficiency gate decides whether a rule may lack cases. `name` gives the text
-    that a line prints for a rule path (default: the path as given)."""
+    that a line prints for a rule path (default: the path as given). `collect`, a
+    dict, gets for each rule path its problems as (check, message) pairs, or None
+    for a rule without a sidecar."""
     failures = 0
     for path in rule_paths:
         rule_path = name(path) if name else path
+        found = []
+        if collect is not None:
+            collect[path] = found
         if not os.path.exists(path):
             out(f"ERROR {rule_path}: no such rule file")
+            found.append(("loads", "no such rule file"))
             failures += 1
             continue
         result = run_rule(path)
         if result is None:
             out(f"NONE  {rule_path}: no {os.path.basename(cases_path(path))}")
+            if collect is not None:
+                collect[path] = None
             continue
         rule, results, errors = result
         for err in errors:
             out(f"ERROR {rule_path}: {err}")
+            found.append(("sidecar", err))
             failures += 1
         for r in results:
             status = "ok  " if r.ok else "FAIL"
             out(f"{status}  {rule_path} :: {r.case['kind']:<10} {r.case['name']}: {r.detail}")
             if not r.ok:
                 failures += 1
+                found.append(("case", f"{r.case['kind']} case {r.case['name']!r}: {r.detail}"))
                 out(f"        why: {r.case['why']}")
             if not r.ok or explain_all:
                 for line in r.verdict.lines:

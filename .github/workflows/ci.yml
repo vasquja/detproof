@@ -16,5 +16,8 @@ jobs:
       - run: pip install -e ".[re2]"
       - run: detproof --version
       - run: python -m unittest discover -s tests -t .
-      - run: detproof check --config examples/cloud-minimal/detproof.toml
+      - run: >-
+          detproof check --config examples/cloud-minimal/detproof.toml
+          --report-json report.json --report-junit report.xml --report-sarif report.sarif
+      - run: python -c "import json; assert json.load(open('report.json'))['passed']; json.load(open('report.sarif'))"
       - run: detproof check --config examples/waiver/detproof.toml

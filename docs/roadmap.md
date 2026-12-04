@@ -14,7 +14,7 @@
 - [ ] Benign: a committed snapshot of the scores, and a comparison with the base branch
 - [x] Gate: regex lint (each `re` value stays in a portable subset; compiles with RE2 when `google-re2` is installed)
 - [x] CLI: `check`, `paths`, `cases`
-- [ ] Reports in JSON, JUnit and SARIF
+- [x] Reports in JSON, JUnit and SARIF (`detproof check --report-json|--report-junit|--report-sarif FILE`)
 - [ ] GitHub Action and two toy examples (cloud, Linux auditd)
 - [ ] Planted-artifact tests: each gate rejects its planted bad artifacts
 

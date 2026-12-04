@@ -34,7 +34,7 @@ In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run
 | [docs/waivers.md](docs/waivers.md) | What a waiver is, when to use one, when it expires, and how reviewers see a new one. |
 | [docs/sidecars.md](docs/sidecars.md) | The format of the files beside a rule. |
 | [docs/definition-of-done.md](docs/definition-of-done.md) | Each check and when it fails. |
-| [docs/ci.md](docs/ci.md) | The config file, GitHub Actions, and waivers in review. |
+| [docs/ci.md](docs/ci.md) | The config file, GitHub Actions, waivers and budgets in review, and reports in JSON, JUnit and SARIF. |
 | [docs/semantics.md](docs/semantics.md) | How a rule is evaluated. |
 
 ## Status
