@@ -6,8 +6,9 @@ inputs:
     default: detproof.toml
   base-ref:
     description: >-
-      A ref of git to compare the waivers, budgets and benign scores with. Each one that was added or changed
-      is printed and annotated. Default for a pull request: its base branch, which the
+      A ref of git to compare the waivers, budgets, benign scores and the proof of each rule with. Each
+      waiver and budget that was added or changed is printed and annotated, and a rule that got noisier or
+      that lost proof fails. Default for a pull request: its base branch, which the
       action fetches from origin. A ref that you set must be in the checkout. Set it
       to "none" to leave the comparison out.
     default: ""

@@ -4,7 +4,7 @@ Prove Sigma detections in CI. A rule is done only when the checks show that it:
 
 1. **Fires** on telemetry from its own emulation, not on any matching event.
 2. **Stays quiet** on its controls: a benign baseline that differs from the attack only in the field that matters.
-3. **Has sufficient checks:** a positive case and at least one near-miss that breaks exactly one required item.
+3. **Has sufficient checks:** a positive case and at least one near-miss that breaks exactly one required item. A change must not take such proof away from a rule (the ratchet).
 4. **Stays within its benign budget** on a benign corpus.
 5. **Lints clean:** every `|re` value stays in a portable regex subset.
 

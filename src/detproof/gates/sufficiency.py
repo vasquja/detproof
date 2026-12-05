@@ -200,6 +200,21 @@ def _surface_text(rule, surface):
     return ", ".join(fields[:4]) + (", ..." if len(fields) > 4 else "")
 
 
+def content_digest(value):
+    """A digest of a case or a record as the gates read it (canonical JSON). It does
+    not depend on the layout of the file, or on text that is for people only."""
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def case_digest(case):
+    """The digest of what a case proves: its kind, its `breaks` and its events. The
+    `why` text is not part of it."""
+    return content_digest({"kind": case["kind"], "breaks": case.get("breaks"),
+                           "events": case["events"]})
+
+
 class Report:
     """What the gate found for one rule."""
 
@@ -209,7 +224,10 @@ class Report:
         self.product = "other"
         self.case_total = self.case_passed = self.positive_cases = 0
         self.evidence_positives = 0  # evidence entries with a counted attack match
-        self.negatives = []       # {"source", "kind", "atoms"[, "base_items"]}
+        self.negatives = []       # {"source", "kind", "atoms", "digest"[, "base_items"]}
+        self.cases_file = False   # the rule has a cases sidecar
+        self.case_digests = {}    # case name -> {"kind", "digest"} (the ratchet)
+        self.logsources = None    # {"rule": logsource} or {"base:<ref>": logsource}
         self.exercised = []       # the rule items that the negatives break
         self.base_exercised = []  # correlation: "base:<ref>/<item>"
         self.failures = []        # (check, message)
@@ -312,6 +330,8 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
     r.rule = rule
     r.product = str(rule.logsource.get("product") or "other").lower() \
         if not rule.is_correlation else _correlation_product(rule)
+    r.logsources = {f"base:{ref}": dict(b.logsource) for ref, b in rule.bases.items()} \
+        if rule.is_correlation else {"rule": dict(rule.logsource)}
 
     # The cases of the sidecar.
     has_cases = False
@@ -321,8 +341,11 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
     except Exception as e:  # noqa: BLE001
         result = (rule, [], [f"the cases file could not be run: {type(e).__name__}: {e}"])
     if result is not None:
-        has_cases = True
+        has_cases = r.cases_file = True
         _, results, errors = result
+        r.case_digests = {res.case["name"]: {"kind": res.case["kind"],
+                                             "digest": case_digest(res.case)}
+                          for res in results}
         r.case_total = len(results) + len(errors)
         for err in errors:
             r.fail("cases", f"`{cases_name}` {err}")
@@ -342,7 +365,7 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
             elif case["kind"] in ("near-miss", "filtered"):
                 breaks = case["breaks"] if isinstance(case["breaks"], list) else [case["breaks"]]
                 negative = {"source": f"case:{case['name']}", "kind": case["kind"],
-                            "atoms": list(breaks)}
+                            "atoms": list(breaks), "digest": case_digest(case)}
                 if rule.is_correlation:
                     refs = [a[len("base:"):] for a in breaks if a.startswith("base:")]
                     negative["base_items"] = base_negative_items(
@@ -463,7 +486,10 @@ def _evidence(r, rule, path, proof, surface, root, relative, units):
                           for i in e.marked]
         for n in e.negatives:
             where = e.benign + ("" if n["index"] is None else f"#{n['index']}")
-            negative = {"source": f"evidence:{where}", "kind": n["kind"], "atoms": n["atoms"]}
+            negative = {"source": f"evidence:{where}", "kind": n["kind"], "atoms": n["atoms"],
+                        "file": e.benign,
+                        "digest": content_digest(e.benign_events if n["index"] is None
+                                                 else e.benign_events[n["index"]])}
             if rule.is_correlation:
                 refs = [a[len("base:"):] for a in n["atoms"] if a.startswith("base:")]
                 negative["base_items"] = base_negative_items(rule, e.benign_events, refs)
