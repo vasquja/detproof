@@ -17,15 +17,16 @@ def _load(config):
 
 def check(config, out=print, base_ref=None, reports=None):
     """Run each gate that is on. Exit code 0: each gate passes; 1: a gate fails;
-    2: the project cannot be loaded. With `base_ref`, also print the waivers and
-    budgets that differ from that ref of git (2 when git cannot read the ref).
+    2: the project cannot be loaded. With `base_ref`, also print the waivers, the
+    budgets and the benign scores that differ from that ref of git (2 when git
+    cannot read the ref).
     `reports` maps a format (json, junit, sarif) to the file to write it to."""
     from . import project as project_module
     from . import report
     project = _load(config)
     if project is None:
         return 2
-    failed, results = [], []
+    failed, results, snapshot = [], [], None
     rel = project.relative
     config_file = rel(project.config_path)
     if project.orphans:
@@ -79,6 +80,15 @@ def check(config, out=print, base_ref=None, reports=None):
             if code:
                 failed.append("benign")
             results += [report.result("benign", s.name, s.failures, s.warnings) for s in found]
+            if project.benign_scores:
+                from . import scores
+                snapshot = scores.snapshot(found, slices)
+                problem = _stale(project, scores, snapshot, out)
+                if problem:
+                    results.append(report.result("benign", rel(project.benign_scores),
+                                                 [("snapshot", problem)]))
+                    if "benign" not in failed:
+                        failed.append("benign")
     if "regex_lint" in project.gates:
         from .gates import regex_lint
         out(f"== regex_lint ({len(project.rules)} rule file(s))")
@@ -98,6 +108,15 @@ def check(config, out=print, base_ref=None, reports=None):
         except waivers.BaseError as e:
             print(f"ERROR {e}", file=sys.stderr)
             return 2
+        if snapshot is not None:
+            accepted = {path[:-len(".proof.yml")] + ".yml"
+                        for _, path, _, _ in waivers.budget_changes(project, base_ref)}
+            noisier = scores.report(project, base_ref, snapshot, out=out, accepted=accepted,
+                                    enforce=project.benign_noisier == "fail")
+            results += [report.result("benign", rule, [("noisier", message)])
+                        for rule, message in noisier]
+            if noisier and "benign" not in failed:
+                failed.append("benign")
     off = [g for g in project_module.GATES if g not in project.gates]
     if off:
         out("Gates not run: " + ", ".join(
@@ -122,6 +141,65 @@ def check(config, out=print, base_ref=None, reports=None):
     return 0
 
 
+def _stale(project, scores, snapshot, out):
+    """Compare the committed snapshot with the scores of this run and print the
+    outcome. Returns the problem as text, or None when the snapshot is current."""
+    name = project.relative(project.benign_scores)
+    fix = "Run `detproof scores --write` and commit the file"
+    try:
+        committed = scores.load(project.benign_scores)
+    except ValueError as e:
+        problem = f"the benign score snapshot is {e}. {fix}"
+        out(f"FAIL  {name}: {problem}")
+        return problem
+    if committed is None:
+        problem = f"the benign score snapshot does not exist. {fix}"
+        out(f"FAIL  {name}: {problem}")
+        return problem
+    differ = scores.differences(committed, snapshot)
+    if scores.dumps(committed) == scores.dumps(snapshot):
+        out(f"PASS  {name}: the benign score snapshot is current")
+        return None
+    problem = (f"the benign score snapshot is stale: it does not match the rules and the "
+               f"corpus as they are. {fix}, so that the change shows in review")
+    out(f"FAIL  {name}: {problem}")
+    for line in differ[:20]:
+        out("        " + line)
+    if len(differ) > 20:
+        out(f"        ... and {len(differ) - 20} more")
+    return problem + (": " + "; ".join(differ[:5]) if differ else "")
+
+
+def write_scores(config, write=False, out=print):
+    """Score each rule on the benign corpus. Print the snapshot, or with `write`
+    put it in the `benign_scores` file. Exit code 2 when that cannot be done."""
+    from . import scores
+    from .gates import benign
+    project = _load(config)
+    if project is None:
+        return 2
+    if not project.benign_scores:
+        print("ERROR the config names no `benign_scores` file (and `benign_corpus` folder)",
+              file=sys.stderr)
+        return 2
+    try:
+        slices = benign.load_corpus(project.benign_corpus, project.relative)
+    except benign.CorpusError as e:
+        print(f"ERROR {e}", file=sys.stderr)
+        return 2
+    _, found = benign.run([(rule.path, rule.proof) for rule in project.rules], slices,
+                          out=lambda line: None, name=project.relative)
+    text = scores.dumps(scores.snapshot(found, slices))
+    if not write:
+        out(text.rstrip("\n"))
+        return 0
+    with open(project.benign_scores, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    out(f"Wrote {project.relative(project.benign_scores)}: {len(found)} rule(s) on "
+        f"{len(slices)} slice(s).")
+    return 0
+
+
 def paths(config, out=print):
     """Print each file the gates read, relative to the config file."""
     project = _load(config)
@@ -137,15 +215,22 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (("check", "run each gate that is on in the project config"),
+                            ("scores", "score each rule on the benign corpus and print the "
+                                       "snapshot (--write: put it in the `benign_scores` "
+                                       "file)"),
                             ("paths", "print each file the gates read, relative to the config "
                                       "file (for CI path filters)")):
         command = sub.add_parser(name, help=help_text)
         command.add_argument("--config", default="detproof.toml",
                              help="path to the project config (default: detproof.toml)")
+    sub.choices["scores"].add_argument(
+        "--write", action="store_true",
+        help="write the snapshot to the `benign_scores` file of the config")
     sub.choices["check"].add_argument(
         "--base-ref", metavar="REF",
-        help="also print each waiver and budget that was added or changed compared with this "
-             "ref of git (for a pull request: its base branch, for example origin/main)")
+        help="also print each waiver and budget that was added or changed, and each rule "
+             "whose benign score moved, compared with this ref of git (for a pull request: "
+             "its base branch, for example origin/main)")
     for kind, what in (("json", "JSON"), ("junit", "JUnit XML"), ("sarif", "SARIF 2.1.0")):
         sub.choices["check"].add_argument(
             f"--report-{kind}", metavar="FILE",
@@ -161,6 +246,8 @@ def main(argv=None):
         reports = {kind: getattr(args, f"report_{kind}") for kind in ("json", "junit", "sarif")
                    if getattr(args, f"report_{kind}")}
         return check(args.config, base_ref=args.base_ref, reports=reports)
+    if args.command == "scores":
+        return write_scores(args.config, write=args.write)
     if args.command == "paths":
         return paths(args.config)
     from .gates import cases as gate

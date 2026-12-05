@@ -35,6 +35,10 @@ class Planted(unittest.TestCase):
         self.corpus = os.path.join(self.root, "benign")
         shutil.rmtree(self.corpus)
         os.makedirs(self.corpus)
+        with open(self.config, encoding="utf-8") as fh:  # tests/test_scores.py has the snapshot
+            config = fh.read().replace('benign_scores = "benign/scores.json"\n', "")
+        with open(self.config, "w", encoding="utf-8") as fh:
+            fh.write(config)
         self.rule = os.path.join(self.root, "rules", f"{STEM}.yml")
 
     def write(self, relative, text):

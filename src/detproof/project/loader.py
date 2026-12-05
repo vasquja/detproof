@@ -87,6 +87,8 @@ class Project:
     rules: tuple
     gates: dict
     benign_corpus: str | None = None
+    benign_scores: str | None = None
+    benign_noisier: str = "fail"
     pipelines: tuple = ()
     surface_fields: tuple = ()
     require_re2: bool = False
@@ -116,6 +118,8 @@ class Project:
         if self.benign_corpus:
             from ..gates import benign  # the gates import this module
             out.update(self.relative(p) for p in benign.corpus_paths(self.benign_corpus))
+        if self.benign_scores and os.path.isfile(self.benign_scores):
+            out.add(self.relative(self.benign_scores))
         return sorted(out)
 
 
@@ -258,6 +262,14 @@ def load(config_path=CONFIG_NAME):
             raise ProjectError(f"{config_path}: the gate benign is on, and the config names "
                                "no `benign_corpus` folder")
         gates.pop("benign", None)
+    scores = config.get("benign_scores")
+    if scores:
+        if not config.get("benign_corpus"):
+            raise ProjectError(f"{config_path}: `benign_scores` is set, and the config names "
+                               "no `benign_corpus` folder to score the rules on")
+        if os.path.isabs(scores) or ".." in scores.replace("\\", "/").split("/"):
+            raise ProjectError(f"{config_path}: the `benign_scores` file {scores!r} leaves "
+                               "the directory of the config file")
     root = os.path.dirname(config_path)
     rule_paths = _discover(root, config["rules"], config_path)
     rules = []
@@ -269,6 +281,8 @@ def load(config_path=CONFIG_NAME):
     corpus = config.get("benign_corpus")
     return Project(config_path=config_path, root=root, rules=tuple(rules), gates=gates,
                    benign_corpus=os.path.join(root, corpus) if corpus else None,
+                   benign_scores=os.path.join(root, scores) if scores else None,
+                   benign_noisier=config.get("benign_noisier", "fail"),
                    pipelines=tuple(config.get("pipelines", ())),
                    surface_fields=tuple(config.get("surface_fields", ())),
                    require_re2=bool(config.get("require_re2", False)),

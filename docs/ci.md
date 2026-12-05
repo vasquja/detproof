@@ -8,6 +8,8 @@ Put a `detproof.toml` at the root of the repository that holds the rules. Schema
 rules = ["rules/**/*.yml"]      # glob patterns of the Sigma rule files
 
 benign_corpus = "benign"        # optional: the folder of benign slices; turns the benign gate on
+benign_scores = "benign/scores.json"   # optional: the committed score snapshot (needs benign_corpus)
+benign_noisier = "fail"         # optional: "report" only lists a rule that got noisier than the base
 surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
 budget_expiry = "required"      # optional: "optional" lets a budget leave its `expires` date out
 
@@ -68,7 +70,17 @@ CHANGED rules/other_rule.proof.yml: budget, 2 hit(s) accepted, owner detection-t
 
 A budget of zero is not listed: it accepts nothing.
 
-The report fails nothing. A ref that git cannot read gives exit code 2.
+When the config names a score snapshot (`benign_scores`), the same run compares the hits of each rule with the snapshot at the base. This part can fail the check:
+
+```text
+== benign scores (compared with origin/main)
+FAIL  rules/other_rule.yml: 2 hit(s) on the benign corpus, 0 on origin/main: the rule got noisier. [...]
+FAILED: 1 rule(s) raise more hits than on origin/main.
+```
+
+A rule that got noisier fails, also inside its budget, until the rule is corrected or a person adds or updates its budget in the same change ([definition-of-done.md](definition-of-done.md)). A rule that is new, or that the base did not score, is not compared: its budget governs it. In GitHub Actions each noisier rule gets an annotation on its file. Set `benign_noisier = "report"` to get a list that fails nothing.
+
+The lists of waivers and budgets fail nothing. A ref that git cannot read gives exit code 2.
 
 The action does this for each pull request: it fetches the base branch, compares with it, and annotates the file of each such waiver and budget. Set the input `base-ref` to another ref that the checkout holds, or to `none` to leave the comparison out.
 
@@ -157,4 +169,4 @@ The inputs `junit-file` and `json-file` do the same for the other formats.
 
 ## Path filters
 
-`detproof paths` prints each file the gates read, relative to the config file: the config, the rule files, their sidecars, the evidence files and the benign corpus. Use it to decide in a workflow whether a change needs the check, in place of a path list kept by hand.
+`detproof paths` prints each file the gates read, relative to the config file: the config, the rule files, their sidecars, the evidence files, the benign corpus and the score snapshot. Use it to decide in a workflow whether a change needs the check, in place of a path list kept by hand.
