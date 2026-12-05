@@ -117,7 +117,8 @@ def changes(project, ref):
             if old is None:
                 out.append(("added", relative, waiver, ()))
                 continue
-            differ = tuple(f for f in FIELDS if str(old.get(f)) != str(waiver[f]))
+            differ = tuple(f for f in FIELDS if str(old.get(f)) != str(waiver[f])) \
+                + (("keep",) if old.get("keep") != waiver.get("keep") else ())
             if differ:
                 out.append(("changed", relative, waiver, differ))
     return out

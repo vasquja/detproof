@@ -52,7 +52,7 @@ waivers:
     base: toy_open           # chokepoint only: one base of a correlation rule
 ```
 
-Each waiver needs `check`, `owner`, `reason`, `expires` and `digest`. Write the digest in quotes. [waivers.md](waivers.md) explains what a waiver is and when to use one.
+Each waiver needs `check`, `owner`, `reason`, `expires` and `digest`, and a `naming` waiver also needs `keep`. Write the digest in quotes. [waivers.md](waivers.md) explains what a waiver is and when to use one.
 
 The sufficiency gate reads `waivers`, and the evidence gate reads `evidence` ([definition-of-done.md](definition-of-done.md)). The benign gate reads `budget`. The field `defects` is a draft that no gate reads yet.
 
