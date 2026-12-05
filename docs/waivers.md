@@ -15,12 +15,13 @@ If you are new to detproof, read [concepts.md](concepts.md) first. It explains t
 
 ## When you need one
 
-Only the sufficiency check has waivers. That check asks: "would the tests of this rule catch a wrong version of the rule?" It wants a test event that is almost the attack and differs in one detail that matters. Two shapes of rule cannot give it that.
+Only the sufficiency check has waivers. There are three. That check asks: "would the tests of this rule catch a wrong version of the rule?" It wants a test event that is almost the attack and differs in one detail that matters. Two shapes of rule cannot give it that, and a third kind of rule cannot pass its rename test.
 
 | Waiver | The rule | Why the check cannot pass |
 | --- | --- | --- |
 | `chokepoint` | Matches every record of one kind, for example every `DeleteTrail` call. | The rule has no detail to vary. Its items only say which kind of record it is. This is also the shape of a rule that lost a condition by accident, so the check fails it until a person says that the shape is intended. |
 | `presence` | Has one item and no filter. | A near-miss must keep part of the rule true and break one item. With one item there is nothing to keep. |
+| `naming` | Reads a part of a name that the platform itself writes, for example the ending `-service-role` that a platform gives to each role that it makes for a service. | The rename test ([concepts.md](concepts.md)) renames the names of the test data, and it cannot tell the part that the platform writes from the part that your emulation chose. The waiver lists the part to keep in `keep`. |
 
 Do not use a waiver when the rule can be fixed. If the failure message says that an item is missing or that a test is missing, add the item or the test. A waiver is for a rule that is right and still cannot pass.
 
@@ -66,15 +67,16 @@ Now the rule passes.
 
 ## The fields
 
-Each field is required, except `base`.
+Each field is required, except `base` and `keep`.
 
 | Field | What to write |
 | --- | --- |
-| `check` | `chokepoint` or `presence`: which exception this is (the table above). |
+| `check` | `chokepoint`, `presence` or `naming`: which exception this is (the table above). |
 | `owner` | The person or team that approved the waiver. They look at it again when it expires. |
 | `reason` | Why the rule is right as it is. Write it for a reviewer who does not know the rule. |
 | `expires` | The last day on which the waiver holds, as `YYYY-MM-DD` (UTC). |
 | `digest` | A fingerprint of the rule that was approved. Copy it from the failure message, and write it in quotes. |
+| `keep` | Only for `naming`, and required there: a list of the parts of a name that the platform writes, for example `["-service-role"]`. |
 | `base` | Only for a correlation rule: the name of the one base rule that the `chokepoint` waiver is for. |
 
 ## What a waiver does not do

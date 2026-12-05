@@ -20,6 +20,7 @@ The commonest wrong rule is the right rule with its argument deleted. A rule for
 | `positive` | The sidecar has no positive case that passes, and no evidence entry has an attack file that the rule fires on. |
 | `cases` | A line of the sidecar is no case, or a case fails. |
 | `negatives` | No verified negative breaks a discriminating item or a filter (below). |
+| `names` | The rule keys on the names of its test data or on the environment of the data: the rename test (below). |
 | `thin` | Warning only: the negatives exercise under half the items that the median rule of the same logsource product exercises, or they break only filters. |
 
 A **verified negative** is a `near-miss` or `filtered` case that passes. The cases gate has checked that it is one item flip from firing, on the item it declares. A record of a benign evidence file that the gate grades near-miss or filtered is a verified negative too.
@@ -28,12 +29,41 @@ A **surface field** names the kind of a log record or its generic outcome: `sysc
 
 For a **correlation rule** the check runs on each base rule. A negative counts for a base only when one event misses that base by one discriminating item and sits in the right group and window. A set that only drops a base's event, or moves events out of the window, does not count for the base.
 
+### The rename test
+
+A rule can pass each case and each evidence file because it matches what the test data is called. The rename test takes each **positive unit** of the rule, renames the names in it, and runs the rule again. The rule must still fire.
+
+A positive unit is the event set of a positive case that passes, or one attack record of an evidence entry that the rule fires on and that carries the marker. For a correlation rule the unit is the attack file.
+
+| What is renamed | From | How |
+| --- | --- | --- |
+| An **identity**: an emulation name or a marker value, with the rest of its token (letters, digits, `_`, `.`, `-`) | `emulation_names` in the config, and the `marker.value` of each evidence entry of the rule | Two renames. *Same-shape*: each letter and digit becomes another of its class. *Neutral*: the identity becomes random lowercase letters of another length. |
+| An **environment constant**, as a whole value (no letter or digit beside it) | `environment_constants` in the config | Each letter and digit becomes another of its class. |
+| Both together | A unit that holds both and that each rename alone leaves firing | A rule that needs "the constant or the name" stops here. |
+
+What stands before the name in its token is kept, because the platform often writes it: in `role/emu-0042-role` only `emu-0042-role` is renamed. The replacements are drawn at random for each run, and no message prints them.
+
+The check `names` fails when:
+
+- a unit stops firing under a rename. The message names the unit, the names, and the items of the rule that depend on them;
+- the detection of the rule spells an emulation name of the config;
+- each verified negative breaks only items that depend on a name. Such negatives differ from the attack only in the naming.
+
+```text
+FAIL names: the positive case 'attach-admin' stops firing when its emulation name(s) 'emu-0042-role-xkqd' are renamed (same-shape and neutral rename). The item(s) that depend on the name: selection.requestParameters.roleName. A rule that needs the name of the test data does not find the real attack: key those items on the technique. [...]
+```
+
+Limits: only the listed names and constants are renamed. A rule keyed on another value of one run (a source address, a timestamp, an id that is in no list) passes this test. A unit that holds no name and no constant shows nothing either way, so give your emulations names with a fixed start and list it.
+
+Sometimes the platform itself writes a part of a name, and the rule is right to read it: a platform that ends the name of each role that it makes for a service with `-service-role`. The rename cannot tell that part from your own naming. A person then writes a `naming` waiver with the part in `keep` ([waivers.md](waivers.md)); the rename keeps it and renames the rest.
+
 ### Waivers
 
 [waivers.md](waivers.md) explains waivers from the start, with an example. In short: two shapes of rule cannot pass `negatives`, and a person may waive each in the rule's proof sidecar ([sidecars.md](sidecars.md)):
 
 - `chokepoint`: every positive item reads a surface field, and the record kind itself is the technique. The rule still needs a verified negative.
 - `presence`: the rule has one positive item and no filter, so no one-flip negative exists.
+- `naming`: the rule reads a part of a name that the platform writes. The waiver lists that part in `keep`, and the rename test keeps it.
 
 A waiver is a human decision, and it is temporary. Each waiver names:
 

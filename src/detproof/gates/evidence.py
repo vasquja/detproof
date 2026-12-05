@@ -345,6 +345,8 @@ class Entry:
         self.not_counted = []     # {"index", "kind", "atom", "why"}
         self.negatives = []       # every near-miss or filtered benign record
         self.benign_events = []   # the flat records of the benign file
+        self.attack_events = []   # ... and of the attack file
+        self.marker = None        # the marker value of the entry
         self.failures = []        # (check, message)
         self.lines = []           # explanation lines
 
@@ -425,7 +427,8 @@ def check_entry(rule_path, proof_path, entry, surface=sufficiency.SURFACE_FIELDS
         return e
     attack, benign = files["attack"], files["benign"]
     e.attack_records, e.benign_records = len(attack), len(benign)
-    e.benign_events = benign
+    e.benign_events, e.attack_events = benign, attack
+    e.marker = (entry.get("marker") or {}).get("value")
     marker = entry.get("marker")
 
     # fires

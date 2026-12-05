@@ -11,6 +11,8 @@ benign_corpus = "benign"        # optional: the folder of benign slices; turns t
 benign_scores = "benign/scores.json"   # optional: the committed score snapshot (needs benign_corpus)
 benign_noisier = "fail"         # optional: "report" only lists a rule that got noisier than the base
 surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
+emulation_names = ["demo-"]     # optional: how your emulations name their objects (the rename test)
+environment_constants = ["123456789012"]   # optional: ids of the environment of your test data
 budget_expiry = "required"      # optional: "optional" lets a budget leave its `expires` date out
 
 [gates]

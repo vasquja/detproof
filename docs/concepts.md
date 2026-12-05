@@ -64,6 +64,25 @@ A near-miss must break a discriminating item or an allowlist. A near-miss that o
 
 Some correct rules cannot satisfy this gate, for example a rule that fires on every record of one kind on purpose. For those a person writes a **waiver**: see [waivers.md](waivers.md).
 
+### The rename test
+
+There is one more wrong rule that good tests do not catch: a rule that matches the **names of the test data**.
+
+To test a rule, you run the attack in a lab. The run makes objects and gives them names: a user `demo-nomfa-user`, a role `emu-0042-role`. If the rule says "the user name contains `demo-`", it fires on each test, and each near-miss can still pass. But the real attacker does not use your test names, so the rule finds nothing in production.
+
+The same fault exists for the place where the test data was recorded. A rule that needs the account id of your lab fires in no other account.
+
+The sufficiency gate catches both with a simple experiment: it **renames** these names in each attack event and runs the rule again. A rule that keys on the technique still fires. A rule that keys on the name stops, and the gate fails it with the check `names`.
+
+You tell detproof which names to rename:
+
+```toml
+emulation_names = ["demo-", "emu-"]            # how your emulations name their objects
+environment_constants = ["123456789012"]       # ids of the lab: account, tenant, cluster
+```
+
+The marker of an evidence entry (Gate 3) is renamed too, with no setup. The new names are random and differ in each run, so a rule cannot be written to pass.
+
 ## Gate 3: evidence
 
 A case is an event that a person typed. **Evidence** is a file of log records from a real or recorded run of the attack. It answers: "does the rule fire on what the attack really writes?"
@@ -201,7 +220,9 @@ A failure message names the file and the item, and says what to change. Read it 
 | Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
 | Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
 | Digest | A fingerprint of the parts of a rule that decide what it matches. A waiver holds one. |
+| Emulation name | A name, or the start of the names, that an emulation gives to the objects that it makes. |
 | Emulation | A safe, repeatable run of the attack technique that produces log records. |
+| Environment constant | A value that identifies the environment of the test data: an account id, a tenant id, a cluster name. |
 | Evidence | Log records of an emulation (attack file) with a control (benign file). |
 | Expiry date | The last day on which a waiver or a budget holds (`expires`). After it a person must look again. |
 | Gate | One check that `detproof check` runs. |
@@ -214,6 +235,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
+| Rename test | The part of the sufficiency gate that renames the names of the test data and checks that the rule still fires. |
 | Report | A file with the results of a run for another tool, in JSON, JUnit or SARIF. |
 | SARIF | A standard file format for the results of code analysis. GitHub shows it as code scanning alerts. |
 | Score snapshot | A file in the repository with the hits of each rule on the benign corpus. `detproof scores --write` writes it. |

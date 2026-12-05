@@ -80,6 +80,22 @@
       ],
       "default": "fail",
       "description": "What `detproof check --base-ref` does with a rule that raises more hits on the benign corpus than the snapshot of the base ref holds. fail: the check fails, unless the budget of the rule was added or changed in the same change. report: the rule is listed only."
+    },
+    "emulation_names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3
+      },
+      "description": "Names, or the fixed start of the names, that your emulations give to the objects that they make (for example `demo-`). The sufficiency gate renames each of them, with the rest of its token, in each positive case and attack record: the rule must still fire. A rule whose detection spells one fails."
+    },
+    "environment_constants": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3
+      },
+      "description": "Values that identify the environment that your cases and evidence were recorded in (an account id, a tenant id, a cluster name). The sufficiency gate renames each of them as a whole value: the rule must still fire."
     }
   }
 }

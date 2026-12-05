@@ -99,7 +99,7 @@ SURFACE_FIELDS = frozenset({
     "properties.resultType", "properties.status.errorCode",
 })
 
-FAILING = ("loads", "positive", "cases", "negatives")
+FAILING = ("loads", "positive", "cases", "negatives", "names")
 EXPIRES_SOON = 14  # days before `expires` from which a waiver gives a warning
 
 
@@ -214,6 +214,8 @@ class Report:
         self.base_exercised = []  # correlation: "base:<ref>/<item>"
         self.failures = []        # (check, message)
         self.warnings = []
+        self.renames = None       # the result of the rename test (gates/names.py)
+        self.keep = []            # what a naming waiver that holds keeps
 
     def fail(self, check, message):
         self.failures.append((check, message))
@@ -275,21 +277,30 @@ def _waivers(r, rule, proof, path, proof_name):
                                 f"the waiver's digest to \"{now}\"; otherwise revert the rule "
                                 "change")
             continue
+        if check == "naming" and not waiver.get("keep"):
+            r.fail("names", f"{label} in `{proof_name}` has no `keep`: list the part(s) of "
+                            "the name that the platform writes")
+            continue
         if base is not None:
             bases.add(base)
         else:
             held.add(check)
             reasons[check] = waiver["reason"]
+            if check == "naming":
+                r.keep += list(waiver["keep"])
     return held, bases, reasons
 
 
-def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, relative=None):
+def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, relative=None,
+               names=(), constants=()):
     """Check one rule file. `proof` is its parsed proof sidecar (or None), `surface`
     the surface fields, `name` the text that a message prints for the rule. `root`
     (the project root) and `relative` (the text of a path for a message) are for the
-    evidence files that the proof sidecar names."""
+    evidence files that the proof sidecar names. `names` are the emulation names
+    and `constants` the environment constants of the config (the rename test)."""
     name = name or path
     r = Report(name)
+    units = []  # the positive units of the rename test: (label, [flat events])
     stem = name[:-len(".yml")]
     cases_name, proof_name = stem + ".cases.jsonl", stem + ".proof.yml"
     try:
@@ -326,6 +337,8 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
             r.case_passed += 1
             if case["kind"] == "positive":
                 r.positive_cases += 1
+                units.append((f"the positive case '{case['name']}'",
+                              [oracle.flatten(e) for e in case["events"]]))
             elif case["kind"] in ("near-miss", "filtered"):
                 breaks = case["breaks"] if isinstance(case["breaks"], list) else [case["breaks"]]
                 negative = {"source": f"case:{case['name']}", "kind": case["kind"],
@@ -341,7 +354,7 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
                                   f"{', '.join(a for a in res.verdict.atoms if a in rule.atoms)}"
                                   f"; declare it kind {res.verdict.kind} with that `breaks` to "
                                   "count it")
-    _evidence(r, rule, path, proof, surface, root, relative)
+    markers = _evidence(r, rule, path, proof, surface, root, relative, units)
     r.exercised = [a for a in rule.atoms if any(a in n["atoms"] for n in r.negatives)]
     for n in r.negatives:
         r.base_exercised += [b for b in n.get("base_items", ()) if b not in r.base_exercised]
@@ -420,18 +433,34 @@ def check_rule(path, proof=None, surface=SURFACE_FIELDS, name=None, root=None, r
                                 + ", ".join(r.exercised) + "): it would pass just as well for "
                                 "the rule with its discriminating items deleted. "
                                 + _hint(rule, disc, surface, cases_name, name))
+
+    # names
+    from . import names as names_module
+    r.renames = names_module.judge(
+        r, rule, path, units, names, markers, constants,
+        keep=r.keep if "naming" in held else None, proof_name=proof_name,
+        digest="" if "naming" in held else detection_digest(path))
     return r
 
 
-def _evidence(r, rule, path, proof, surface, root, relative):
+def _evidence(r, rule, path, proof, surface, root, relative, units):
     """Count the evidence of the proof sidecar: an entry with a counted attack match
     is a positive, and each record of a benign file that grades near-miss or filtered
     is a verified negative (the grade is computed, not declared). A file that cannot
-    be read counts nothing here; the evidence gate reports it."""
+    be read counts nothing here; the evidence gate reports it. Each counted attack
+    match is added to `units` (the rename test). Returns the marker values."""
     from . import evidence  # evidence imports this module
+    markers = []
     for e in evidence.check_rule(path, proof, surface, root, relative):
+        if e.marker:
+            markers.append(e.marker)
         if e.marked:
             r.evidence_positives += 1
+            if rule.is_correlation:
+                units.append((f"the attack file {e.attack}", list(e.attack_events)))
+            else:
+                units += [(f"record #{i} of the attack file {e.attack}", [e.attack_events[i]])
+                          for i in e.marked]
         for n in e.negatives:
             where = e.benign + ("" if n["index"] is None else f"#{n['index']}")
             negative = {"source": f"evidence:{where}", "kind": n["kind"], "atoms": n["atoms"]}
@@ -439,6 +468,7 @@ def _evidence(r, rule, path, proof, surface, root, relative):
                 refs = [a[len("base:"):] for a in n["atoms"] if a.startswith("base:")]
                 negative["base_items"] = base_negative_items(rule, e.benign_events, refs)
             r.negatives.append(negative)
+    return markers
 
 
 def _correlation_product(rule):
@@ -519,17 +549,23 @@ def thin_checks(reports, surface=SURFACE_FIELDS):
     return medians
 
 
-def run(rules, surface=SURFACE_FIELDS, out=print, name=None, verbose=False, root=None):
+def run(rules, surface=SURFACE_FIELDS, out=print, name=None, verbose=False, root=None,
+        names=(), constants=()):
     """Check each rule of `rules` ((path, proof) pairs) and print one line for each,
     with its failures and warnings. Returns (exit code, reports): 1 when a rule
     fails, else 0. A warning never fails the run."""
-    reports = [check_rule(path, proof, surface, name(path) if name else path, root, name)
+    reports = [check_rule(path, proof, surface, name(path) if name else path, root, name,
+                          names, constants)
                for path, proof in rules]
     thin_checks(reports, surface)
     for r in reports:
         items = f"{len(r.exercised)}/{len(r.atoms)}" if r.rule else "-"
         out(f"{r.status:<4}  {r.name}: {r.positive_cases + r.evidence_positives} positive, "
-            f"{len(r.negatives)} verified negative(s), items exercised {items}")
+            f"{len(r.negatives)} verified negative(s), items exercised {items}"
+            + (f", names renamed in {r.renames['renamed']} unit(s)"
+               if r.renames and r.renames["renamed"] else "")
+            + (f", constants renamed in {r.renames['constants']['units']} unit(s)"
+               if r.renames and r.renames["constants"]["units"] else ""))
         for check, message in r.failures:
             out(f"      FAIL {check}: {message}")
         for check, message in r.warnings:

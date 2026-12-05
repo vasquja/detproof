@@ -1,6 +1,8 @@
 rules = ["rules/*.yml"]
 benign_corpus = "benign"
 benign_scores = "benign/scores.json"
+emulation_names = ["demo-"]
+environment_constants = ["123456789012"]
 
 [gates]
 cases = true
