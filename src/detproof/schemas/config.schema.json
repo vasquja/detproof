@@ -72,6 +72,14 @@
     "benign_scores": {
       "type": "string",
       "description": "File of the benign score snapshot: each rule's hits on the benign corpus, written by `detproof scores --write`. With it the benign gate fails when the snapshot is stale. Needs `benign_corpus`."
+    },
+    "benign_noisier": {
+      "enum": [
+        "fail",
+        "report"
+      ],
+      "default": "fail",
+      "description": "What `detproof check --base-ref` does with a rule that raises more hits on the benign corpus than the snapshot of the base ref holds. fail: the check fails, unless the budget of the rule was added or changed in the same change. report: the rule is listed only."
     }
   }
 }

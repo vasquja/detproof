@@ -82,6 +82,7 @@ The gate runs when the config names a `benign_corpus` folder ([ci.md](ci.md)). I
 | `scored` | No slice has the rule's log source, and the budget gives no `unscored` reason. |
 | `budget` | The rule raises more hits than `max_hits` (0 with no budget, and 0 when the budget has expired). In `shadow` mode this is a warning. |
 | `snapshot` | The config names a `benign_scores` file, and that file is missing, is no snapshot, or is stale: it does not match the scores of this run. |
+| `noisier` | With `--base-ref` and a `benign_scores` file: the rule raises more hits than the snapshot at the base ref holds, and its budget did not change compared with that ref. |
 
 A slice has a rule's log source when the product and the service are the same. The category decides only when neither names a service.
 
@@ -182,3 +183,19 @@ FAIL  benign/scores.json: the benign score snapshot is stale: it does not match 
 ```
 
 The snapshot does not replace the budget. The budget says how much noise is accepted. The snapshot makes each change of the noise show in review, also a change inside the budget.
+
+### A rule that got noisier
+
+`detproof check --base-ref <ref>` compares the hits of each rule with the snapshot at the ref. A rule that both hold with a score, and that raises more hits now, fails the check `noisier`:
+
+```text
+== benign scores (compared with origin/main)
+FAIL  rules/my_rule.yml: 2 hit(s) on the benign corpus, 0 on origin/main: the rule got noisier. Narrow the rule, or add an allowlist for activity that is known to be normal. Only if this noise is accepted may a human add or update the `budget` of the rule in `rules/my_rule.proof.yml` (its `max_hits`, `why`, `owner` or `expires`) in this change: that records who accepted it
+FAILED: 1 rule(s) raise more hits than on origin/main.
+```
+
+The rule fails also when its hits are inside its budget: the budget was accepted for the noise of that time. The rule passes when its budget was added or changed compared with the ref, because a person then accepted the new noise in the same change. The run lists it as `NOISIER ... (accepted)`, and the report of waivers and budgets shows the changed budget to the reviewer.
+
+Not checked: a rule that is new, a rule that the base did not score, and a run without `--base-ref`. For those the budget alone decides. A rule that got quieter is listed as `QUIETER`.
+
+`benign_noisier = "report"` in the config makes the comparison a list that fails nothing.

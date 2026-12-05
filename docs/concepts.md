@@ -151,7 +151,14 @@ detproof scores --write
 
 `detproof check` then fails when the file is **stale**: when it does not match the hits of the rules as they are now. So a change that makes a rule noisier or quieter must also change the file, and the reviewer sees the new number in the diff. The history of the file shows how the noise of each rule moved with time.
 
-With `--base-ref`, the check also lists each rule that raises more or fewer hits than on the branch that the change will merge into. This list fails nothing: the budget decides.
+With `--base-ref`, the check also compares each rule with the branch that the change will merge into. A rule that got **noisier** (it raises more hits than on that branch) fails the check, also when it is inside its budget. The reason: new noise is cheapest to correct in the change that brings it, while the person who made the change still knows why.
+
+There are two ways to make the check pass:
+
+1. Correct the rule, so that it raises no more hits than before.
+2. Accept the noise. A person adds or updates the budget of the rule in the same change: the number, the reason, the owner or the expiry date. The check then lists the rule as accepted, and the budget report shows the reviewer who accepted it and why.
+
+A rule that got quieter is listed and fails nothing. A team that wants a list only sets `benign_noisier = "report"` in `detproof.toml`.
 
 Do not edit the snapshot by hand. Run the command.
 
@@ -202,6 +209,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Hit | One alert of a rule. On the benign corpus each hit is a false alarm. |
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
+| Noisier | Said of a rule that raises more hits on the benign corpus than on the base ref. |
 | Owner | The person or team that approved a waiver or a budget, and that reviews it when it expires. |
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |

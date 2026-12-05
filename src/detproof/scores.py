@@ -18,8 +18,10 @@ each rule, its hits on the benign corpus:
   * `detproof check` fails when the snapshot is stale: it does not match the scores
     of the rules and the corpus as they are. `detproof scores --write` rewrites it.
   * `detproof check --base-ref REF` compares the scores with the snapshot at a ref
-    of git and lists each rule that got noisier or quieter. This is a report: the
-    budget decides whether the rule fails.
+    of git. A rule that raises more hits than on that ref fails, also inside its
+    budget, so the noise is dealt with at once. It passes when a person accepts
+    the noise in the same change by a change to the budget of the rule. The config
+    key `benign_noisier = "report"` makes this a report only.
 
 Nobody edits the snapshot by hand: the check would call it stale.
 """
@@ -161,10 +163,15 @@ def _escape(text, properties=False):
     return text.replace(":", "%3A").replace(",", "%2C") if properties else text
 
 
-def report(project, ref, new, out=print, annotate=None):
+def report(project, ref, new, out=print, annotate=None, accepted=(), enforce=True):
     """Print the rules whose hits differ from the snapshot at the base ref. Returns
-    the count of rules that got noisier. With `annotate` (default: in GitHub
-    Actions) each of those is also a warning annotation on the rule file."""
+    [(rule, message)] for each rule that got noisier and that fails for it.
+
+    A rule that raises more hits than on the base FAILS (`enforce`), so that the
+    new noise is dealt with in the change that brings it. It does not fail when a
+    person accepted the noise in the same change: the rule is in `accepted`, the
+    rules whose budget was added or changed compared with the base. With `annotate`
+    (default: in GitHub Actions) each noisier rule is an annotation on its file."""
     if annotate is None:
         annotate = os.environ.get("GITHUB_ACTIONS") == "true"
     out(f"== benign scores (compared with {ref})")
@@ -172,20 +179,41 @@ def report(project, ref, new, out=print, annotate=None):
     base = base_snapshot(project.root, ref, relative)
     if base is None:
         out(f"{ref} holds no snapshot at {relative}: nothing to compare with.")
-        return 0
+        return []
     found = moves(base, new)
     prefix = subprocess.run(["git", "-C", project.root, "rev-parse", "--show-prefix"],
                             capture_output=True, text=True, check=False).stdout.strip()
+    failed, noisier = [], 0
     for kind, rule, before, now in found:
         detail = f"{now} hit(s) on the benign corpus, {before} on {ref}"
-        out(f"{kind.upper():<8}{rule}: {detail}")
-        if annotate and kind == "noisier":
-            out(f"::warning file={_escape(prefix + rule, True)},"
+        if kind != "noisier":
+            out(f"QUIETER {rule}: {detail}")
+            continue
+        noisier += 1
+        fails = enforce and rule not in accepted
+        if fails:
+            proof = rule[:-len(".yml")] + ".proof.yml"
+            message = (f"{detail}: the rule got noisier. Narrow the rule, or add an allowlist "
+                       "for activity that is known to be normal. Only if this noise is "
+                       "accepted may a human add or update the `budget` of the rule in "
+                       f"`{proof}` (its `max_hits`, `why`, `owner` or `expires`) in this "
+                       "change: that records who accepted it")
+            failed.append((rule, message))
+            out(f"FAIL  {rule}: {message}")
+        else:
+            out(f"NOISIER {rule}: {detail}"
+                + (" (accepted: the budget of the rule changed in this change)"
+                   if rule in accepted else ""))
+        if annotate:
+            level = "error" if fails else "warning"
+            out(f"::{level} file={_escape(prefix + rule, True)},"
                 f"title={_escape('detproof: rule got noisier', True)}::{_escape(detail)}")
-    noisier = sum(1 for kind, *_ in found if kind == "noisier")
-    if noisier:
-        out(f"{noisier} rule(s) raise more hits than on {ref}: a person decides in review "
-            "whether that noise is accepted.")
+    if failed:
+        out(f"FAILED: {len(failed)} rule(s) raise more hits than on {ref}.")
+    elif noisier:
+        out(f"{noisier} rule(s) raise more hits than on {ref}"
+            + (", each with a budget that a person changed." if enforce else
+               ": a person decides in review whether that noise is accepted."))
     elif not found:
         out("No rule changed its hits.")
-    return noisier
+    return failed
