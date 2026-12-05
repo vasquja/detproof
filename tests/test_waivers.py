@@ -123,6 +123,9 @@ class Report(Planted):
         self.assertIn("origin/nope", err.getvalue())
 
     def test_check_prints_the_report_and_does_not_fail_on_it(self):
+        # The base names no evidence either, so the rule loses no proof (the ratchet).
+        self.write("budget:\n  max_hits: 0\n")
+        self.commit("no evidence")
         rule = os.path.join(self.root, "rules", f"{STEM}.yml")
         self.write(waiver(digest=sufficiency.detection_digest(rule)))
         lines = []
@@ -176,6 +179,9 @@ class Budgets(Planted):
         self.assertEqual(self.budgets(), [("changed", PROOF, ("max_hits", "expires"))])
 
     def test_check_prints_the_budget_and_does_not_fail_on_it(self):
+        # The base names no evidence either, so the rule loses no proof (the ratchet).
+        self.write("budget:\n  max_hits: 0\n")
+        self.commit("no evidence")
         self.write(self.BUDGET.format(hits=2, expires="2999-01-01"))
         lines = []
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):

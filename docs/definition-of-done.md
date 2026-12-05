@@ -21,6 +21,7 @@ The commonest wrong rule is the right rule with its argument deleted. A rule for
 | `cases` | A line of the sidecar is no case, or a case fails. |
 | `negatives` | No verified negative breaks a discriminating item or a filter (below). |
 | `names` | The rule keys on the names of its test data or on the environment of the data: the rename test (below). |
+| `ratchet` | With `--base-ref`: the rule has less proof than at the base ref (below). |
 | `thin` | Warning only: the negatives exercise under half the items that the median rule of the same logsource product exercises, or they break only filters. |
 
 A **verified negative** is a `near-miss` or `filtered` case that passes. The cases gate has checked that it is one item flip from firing, on the item it declares. A record of a benign evidence file that the gate grades near-miss or filtered is a verified negative too.
@@ -56,6 +57,32 @@ FAIL names: the positive case 'attach-admin' stops firing when its emulation nam
 Limits: only the listed names and constants are renamed. A rule keyed on another value of one run (a source address, a timestamp, an id that is in no list) passes this test. A unit that holds no name and no constant shows nothing either way, so give your emulations names with a fixed start and list it.
 
 Sometimes the platform itself writes a part of a name, and the rule is right to read it: a platform that ends the name of each role that it makes for a service with `-service-role`. The rename cannot tell that part from your own naming. A person then writes a `naming` waiver with the part in `keep` ([waivers.md](waivers.md)); the rename keeps it and renames the rest.
+
+### The ratchet
+
+The checks above ask for enough proof. They do not ask for as much proof as before, so a change could delete a near-miss that started to fail, or edit its events until it passes. `detproof check --base-ref <ref>` compares each rule with the same rule at the ref and fails the check `ratchet` on a **decrease**:
+
+| Decrease | Meaning |
+| --- | --- |
+| The rule is gone | A rule file of the base is not in the project: deleted or renamed. |
+| A case is gone or changed | A case of the base (by name) is not in the sidecar, or its kind, `breaks` or events differ. The `why` and `source` text may change. |
+| The sidecar is gone | The base had a cases sidecar and the rule has none. |
+| A verified negative is gone or changed | A case negative is found by its name. A record of a benign evidence file is found by its content, so a new record above it in the file is no change. Fewer verified negatives is also a decrease. |
+| An item is untested | An item that a negative of the base exercised has no negative now. For a correlation rule this also holds for the items of each base rule. |
+| Fewer positives | Fewer positive cases pass. |
+| The log source changed | The `logsource` of the rule, or of a base rule of a correlation, differs. The benign gate scores a rule only on the slices of its log source, so other records and another budget apply. |
+
+```text
+== sufficiency ratchet (compared with origin/main)
+FAIL  rules/my_rule.yml: case(s) changed (kind, breaks or events): break-glass-login (filtered -> benign)
+FAILED: 1 rule(s) have less proof than on origin/main. [...]
+```
+
+How the base is measured: detproof puts the files of the project at the ref in a temporary directory and runs the sufficiency gate of the installed version on them. So both sides are measured in the same way, and no file of the base branch can claim proof that it does not have. This runs the gate twice.
+
+Not compared: a rule that is new, and a run without `--base-ref`. When the ref holds no `detproof.toml`, or holds a project that the installed version cannot load (for example after an upgrade that made a schema stricter), the run says so and compares nothing.
+
+A decrease is sometimes right: a case was wrong, a rule is retired or renamed. That is a human decision. The check stays failed, and a person with the right to merge decides. `sufficiency_ratchet = "report"` in the config makes the ratchet a list (`LESS`) that fails nothing; use it when you run the ratchet for information only, or in a job that is not required.
 
 ### Waivers
 
