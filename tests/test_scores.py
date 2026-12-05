@@ -193,16 +193,63 @@ class Base(Planted):
         self.assertIn("== benign scores (compared with main)", text)
         self.assertIn("No rule changed its hits.", text)
 
-    def test_a_noisier_rule_is_reported_and_annotated_and_does_not_fail(self):
+    def test_a_noisier_rule_fails_also_inside_its_budget(self):
         self.add_logins(2)
         self.rewrite()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            code, text = self.check(base_ref="main")
+        self.assertEqual(code, 1)
+        self.assertIn("PASS  rules/console_login_without_mfa.yml: 2 hit(s) on 10 record(s) of "
+                      "1 slice(s), budget 5", text)
+        self.assertIn(f"FAIL  {RULE}: 2 hit(s) on the benign corpus, 0 on main: the rule got "
+                      "noisier", text)
+        self.assertIn(f"`rules/{STEM}.proof.yml`", text)
+        self.assertIn(f"::error file=detections/{RULE},title=detproof%3A rule got noisier::",
+                      text)
+        self.assertIn("FAILED: 1 rule(s) raise more hits than on main.", text)
+        self.assertIn("FAILED: benign", text)
+
+    def test_without_a_base_ref_the_same_change_passes(self):
+        self.add_logins(2)
+        self.rewrite()
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+
+    def test_a_person_accepts_the_noise_by_a_change_to_the_budget(self):
+        self.add_logins(2)
+        self.rewrite()
+        self.write(f"rules/{STEM}.proof.yml",
+                   self.read(f"rules/{STEM}.proof.yml").replace(
+                       "why: planted", "why: the new login job, accepted"))
+        code, text = self.check(base_ref="main")
+        self.assertEqual(code, 0, text)
+        self.assertIn(f"NOISIER {RULE}: 2 hit(s) on the benign corpus, 0 on main (accepted: "
+                      "the budget of the rule changed in this change)", text)
+        self.assertIn("budget, 5 hit(s) accepted, owner o, expires 2999-01-01 (why changed)",
+                      text)
+
+    def test_the_failure_is_a_result_of_the_report(self):
+        self.add_logins(2)
+        self.rewrite()
+        path = os.path.join(self.repo, "r.json")
+        self.check(base_ref="main", reports={"json": path})
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        rows = [r for r in doc["results"] if r["findings"]]
+        self.assertEqual((rows[0]["file"], rows[0]["findings"][0]["check"]), (RULE, "noisier"))
+        self.assertEqual(doc["gates"]["benign"], "failed")
+
+    def test_the_config_can_make_it_a_report_only(self):
+        self.add_logins(2)
+        self.rewrite()
+        self.write("detproof.toml", 'benign_noisier = "report"\n' + self.read("detproof.toml"))
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
             code, text = self.check(base_ref="main")
         self.assertEqual(code, 0, text)
         self.assertIn(f"NOISIER {RULE}: 2 hit(s) on the benign corpus, 0 on main", text)
         self.assertIn(f"::warning file=detections/{RULE},title=detproof%3A rule got noisier::",
                       text)
-        self.assertIn("1 rule(s) raise more hits than on main", text)
+        self.assertIn("a person decides in review", text)
 
     def test_a_quieter_rule_is_reported_without_an_annotation(self):
         self.add_logins(2)

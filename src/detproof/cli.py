@@ -111,7 +111,14 @@ def check(config, out=print, base_ref=None, reports=None):
             print(f"ERROR {e}", file=sys.stderr)
             return 2
         if snapshot is not None:
-            scores.report(project, base_ref, snapshot, out=out)
+            accepted = {path[:-len(".proof.yml")] + ".yml"
+                        for _, path, _, _ in waivers.budget_changes(project, base_ref)}
+            noisier = scores.report(project, base_ref, snapshot, out=out, accepted=accepted,
+                                    enforce=project.benign_noisier == "fail")
+            results += [report.result("benign", rule, [("noisier", message)])
+                        for rule, message in noisier]
+            if noisier and "benign" not in failed:
+                failed.append("benign")
     off = [g for g in project_module.GATES if g not in project.gates]
     if off:
         out("Gates not run: " + ", ".join(
