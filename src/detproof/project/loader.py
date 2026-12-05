@@ -90,6 +90,8 @@ class Project:
     benign_scores: str | None = None
     pipelines: tuple = ()
     surface_fields: tuple = ()
+    emulation_names: tuple = ()
+    environment_constants: tuple = ()
     require_re2: bool = False
     budget_expiry: str = "required"
     orphans: tuple = field(default=())
@@ -283,6 +285,8 @@ def load(config_path=CONFIG_NAME):
                    benign_scores=os.path.join(root, scores) if scores else None,
                    pipelines=tuple(config.get("pipelines", ())),
                    surface_fields=tuple(config.get("surface_fields", ())),
+                   emulation_names=tuple(config.get("emulation_names", ())),
+                   environment_constants=tuple(config.get("environment_constants", ())),
                    require_re2=bool(config.get("require_re2", False)),
                    budget_expiry=budget_expiry,
                    orphans=tuple(_orphans(rule_paths)))

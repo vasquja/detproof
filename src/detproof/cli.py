@@ -48,7 +48,9 @@ def check(config, out=print, base_ref=None, reports=None):
         out(f"== sufficiency ({len(project.rules)} rule file(s))")
         surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
         code, found = sufficiency.run([(rule.path, rule.proof) for rule in project.rules],
-                                      surface=surface, out=out, name=rel, root=project.root)
+                                      surface=surface, out=out, name=rel, root=project.root,
+                                      names=project.emulation_names,
+                                      constants=project.environment_constants)
         if code:
             failed.append("sufficiency")
         results += [report.result("sufficiency", r.name, r.failures, r.warnings) for r in found]

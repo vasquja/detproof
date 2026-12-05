@@ -107,9 +107,10 @@
           "check": {
             "enum": [
               "chokepoint",
-              "presence"
+              "presence",
+              "naming"
             ],
-            "description": "chokepoint: every positive item reads a surface field, and the record kind itself is the technique. presence: one positive item and no filter, so no one-flip negative exists."
+            "description": "chokepoint: every positive item reads a surface field, and the record kind itself is the technique. presence: one positive item and no filter, so no one-flip negative exists. naming: the rule reads a part of a name that the platform writes (a naming convention), and the rename test must keep that part (`keep`)."
           },
           "owner": {
             "type": "string",
@@ -133,6 +134,15 @@
           "base": {
             "type": "string",
             "description": "chokepoint only: the base of a correlation rule that the waiver names."
+          },
+          "keep": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2
+            },
+            "minItems": 1,
+            "description": "naming only: the parts of a name that the platform writes. The rename test keeps them and renames each other character of the name."
           }
         }
       }

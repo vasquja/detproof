@@ -72,6 +72,22 @@
     "benign_scores": {
       "type": "string",
       "description": "File of the benign score snapshot: each rule's hits on the benign corpus, written by `detproof scores --write`. With it the benign gate fails when the snapshot is stale. Needs `benign_corpus`."
+    },
+    "emulation_names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3
+      },
+      "description": "Names, or the fixed start of the names, that your emulations give to the objects that they make (for example `demo-`). The sufficiency gate renames each of them, with the rest of its token, in each positive case and attack record: the rule must still fire. A rule whose detection spells one fails."
+    },
+    "environment_constants": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 3
+      },
+      "description": "Values that identify the environment that your cases and evidence were recorded in (an account id, a tenant id, a cluster name). The sufficiency gate renames each of them as a whole value: the rule must still fire."
     }
   }
 }
