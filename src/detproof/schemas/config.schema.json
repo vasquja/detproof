@@ -134,6 +134,14 @@
           }
         }
       }
+    },
+    "change_proof": {
+      "enum": [
+        "fail",
+        "report"
+      ],
+      "default": "fail",
+      "description": "What `detproof check --base-ref` does with a change to the logic of a rule that no case, evidence file or corpus record tells apart from the rule without the change. fail: the check fails, unless a person accepted the change in the proof sidecar. report: the change is listed only."
     }
   }
 }

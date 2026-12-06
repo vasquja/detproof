@@ -79,6 +79,8 @@ accepted_decreases:
 
 `accepted_decreases` is for the sufficiency ratchet of `detproof check --base-ref`: each entry accepts one exact loss of proof of the rule ([definition-of-done.md](definition-of-done.md)). Each entry needs `owner`, `reason` and `digest`.
 
+`accepted_changes` has the same three fields. It is for the change proof: each entry accepts one exact set of changes to the logic of the rule that no test can prove.
+
 ## The benign corpus: `<name>.slice.yml`
 
 The folder that `benign_corpus` names in the config holds slices, at any depth. Schema: [`slice.schema.json`](../src/detproof/schemas/slice.schema.json). Example: [`examples/cloud-minimal/benign/`](../examples/cloud-minimal/benign/).

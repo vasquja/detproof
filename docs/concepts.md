@@ -124,6 +124,41 @@ retired_rules = [
 
 The check then prints the decrease as `ACCEPTED`, with the owner and the reason, so the reviewer sees it. A team that wants a list only sets `sufficiency_ratchet = "report"` in `detproof.toml`.
 
+### The change proof
+
+The ratchet protects the tests. The **change proof** looks at the other half of a change: the rule itself. Its question is simple: *does a test show why this change is needed?*
+
+Think of a change that adds one more name to an allowlist:
+
+```yaml
+filter_break_glass:
+  userIdentity.userName|startswith:
+    - 'break-glass-'
+    - 'svc-'          # new
+```
+
+Each test still passes, and no gate complains. But nothing shows that the new value does what the author thinks. Maybe it has a typing error and excludes nothing. Maybe it excludes much more than one service account, and real attacks with it. An allowlist is the easiest place to make a rule blind, so each new entry needs a test.
+
+detproof checks this with an experiment. With `--base-ref`, it finds each change between the rule on the base branch and the rule now. For each change it builds a copy of the rule **without that one change**. Such a copy is called a **mutant**. Then it runs the copy on all the test data of the rule: the cases, the evidence files and the benign corpus.
+
+- If one test gives a different result for the copy, that test proves the change. The check prints `ok` and names the test.
+- If no test can tell the copy from the rule, the change is **not proven**, and the check fails.
+
+```text
+== change proof (compared with origin/main)
+FAIL  rules/my_rule.yml: change not proven: flt-value:filter_break_glass.userIdentity.userName="svc-". [...]
+```
+
+The usual way to green is to add the test that the change needs. For the example: a `filtered` case with a login of `svc-backup`. The rule excludes it, and the copy without `svc-` fires on it, so the case proves the value.
+
+```text
+ok    rules/my_rule.yml: flt-value:filter_break_glass.userIdentity.userName="svc-": proven by the filtered case 'service-login'
+```
+
+A change that only rewords the title or the description, or that puts a list in another order, is no change of the logic and needs no test. A new rule has nothing to compare with, so the other gates judge it.
+
+Sometimes no test can exist, for example when the change rewrites a regular expression in an equal form. Then a person accepts the change in the proof sidecar, with an owner, a reason and the code that the failure prints (`accepted_changes`, like `accepted_decreases` above). A team that wants a list only sets `change_proof = "report"`.
+
 ## Gate 3: evidence
 
 A case is an event that a person typed. **Evidence** is a file of log records from a real or recorded run of the attack. It answers: "does the rule fire on what the attack really writes?"
@@ -258,6 +293,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Benign corpus | A folder of log records of normal activity, split into slices. |
 | Budget | How many hits on the benign corpus a rule may raise, with the reason, the owner and an expiry date. |
 | Case | A small test: events and a claim about what the rule does with them. |
+| Change proof | The check that each change to the logic of a rule is proven by a test: some test must judge the rule and the rule without the change differently. |
 | Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
 | Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
 | Accepted decrease | A loss of proof that a person approved in the rule's proof sidecar, with an owner, a reason and the digest of that loss. |
@@ -271,6 +307,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Hard baseline | A benign file that holds a record that is almost the attack. |
 | Hit | One alert of a rule. On the benign corpus each hit is a false alarm. |
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
+| Mutant | A copy of a rule with one change undone. The change proof builds one for each change. A test that tells it apart from the rule "kills" it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
 | Noisier | Said of a rule that raises more hits on the benign corpus than on the base ref. |
 | Owner | The person or team that approved a waiver, a budget or a decrease, and that reviews a waiver or a budget when it expires. |

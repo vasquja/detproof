@@ -18,7 +18,8 @@ def _load(config):
 def check(config, out=print, base_ref=None, reports=None):
     """Run each gate that is on. Exit code 0: each gate passes; 1: a gate fails;
     2: the project cannot be loaded. With `base_ref`, also print the waivers, the
-    budgets, the proof of each rule (the sufficiency ratchet) and the benign scores
+    budgets, the proof of each rule (the sufficiency ratchet), the changes of each
+    rule that no test proves (the change proof) and the benign scores
     that differ from that ref of git (2 when git
     cannot read the ref).
     `reports` maps a format (json, junit, sarif) to the file to write it to."""
@@ -27,7 +28,7 @@ def check(config, out=print, base_ref=None, reports=None):
     project = _load(config)
     if project is None:
         return 2
-    failed, results, snapshot, sufficient = [], [], None, None
+    failed, results, snapshot, sufficient, corpus = [], [], None, None, ()
     rel = project.relative
     config_file = rel(project.config_path)
     if project.orphans:
@@ -79,6 +80,7 @@ def check(config, out=print, base_ref=None, reports=None):
             failed.append("benign")
             results.append(report.result("benign", config_file, [("corpus", str(e))]))
         else:
+            corpus = slices
             code, found = benign.run([(rule.path, rule.proof) for rule in project.rules], slices,
                                      out=out, name=rel)
             if code:
@@ -112,18 +114,25 @@ def check(config, out=print, base_ref=None, reports=None):
         except waivers.BaseError as e:
             print(f"ERROR {e}", file=sys.stderr)
             return 2
-        if sufficient is not None:
-            from . import ratchet
-            try:
-                less = ratchet.report(project, base_ref, sufficient, out=out,
-                                      enforce=project.sufficiency_ratchet == "fail")
-            except waivers.BaseError as e:
-                print(f"ERROR {e}", file=sys.stderr)
-                return 2
-            results += [report.result("sufficiency", rule, [("ratchet", message)])
-                        for rule, message in less]
-            if less and "sufficiency" not in failed:
-                failed.append("sufficiency")
+        from . import mutants, ratchet
+        try:
+            with ratchet.base_project(project, base_ref) as (base, note):
+                less = ratchet.report(project, base_ref, sufficient, base, note, out=out,
+                                      enforce=project.sufficiency_ratchet == "fail") \
+                    if sufficient is not None else []
+                unproven = mutants.report(project, base_ref, base, note, slices=corpus,
+                                          out=out, enforce=project.change_proof == "fail")
+        except waivers.BaseError as e:
+            print(f"ERROR {e}", file=sys.stderr)
+            return 2
+        results += [report.result("sufficiency", rule, [("ratchet", message)])
+                    for rule, message in less]
+        if less and "sufficiency" not in failed:
+            failed.append("sufficiency")
+        results += [report.result("change_proof", rule, [("change", message)])
+                    for rule, message in unproven]
+        if unproven:
+            failed.append("change_proof")
         if snapshot is not None:
             accepted = {path[:-len(".proof.yml")] + ".yml"
                         for _, path, _, _ in waivers.budget_changes(project, base_ref)}

@@ -91,6 +91,7 @@ class Project:
     benign_noisier: str = "fail"
     sufficiency_ratchet: str = "fail"
     retired_rules: tuple = ()
+    change_proof: str = "fail"
     pipelines: tuple = ()
     surface_fields: tuple = ()
     emulation_names: tuple = ()
@@ -289,6 +290,7 @@ def load(config_path=CONFIG_NAME):
                    benign_noisier=config.get("benign_noisier", "fail"),
                    sufficiency_ratchet=config.get("sufficiency_ratchet", "fail"),
                    retired_rules=tuple(config.get("retired_rules", ())),
+                   change_proof=config.get("change_proof", "fail"),
                    pipelines=tuple(config.get("pipelines", ())),
                    surface_fields=tuple(config.get("surface_fields", ())),
                    emulation_names=tuple(config.get("emulation_names", ())),
