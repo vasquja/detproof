@@ -90,6 +90,7 @@ class Project:
     benign_scores: str | None = None
     benign_noisier: str = "fail"
     sufficiency_ratchet: str = "fail"
+    retired_rules: tuple = ()
     pipelines: tuple = ()
     surface_fields: tuple = ()
     emulation_names: tuple = ()
@@ -287,6 +288,7 @@ def load(config_path=CONFIG_NAME):
                    benign_scores=os.path.join(root, scores) if scores else None,
                    benign_noisier=config.get("benign_noisier", "fail"),
                    sufficiency_ratchet=config.get("sufficiency_ratchet", "fail"),
+                   retired_rules=tuple(config.get("retired_rules", ())),
                    pipelines=tuple(config.get("pipelines", ())),
                    surface_fields=tuple(config.get("surface_fields", ())),
                    emulation_names=tuple(config.get("emulation_names", ())),

@@ -105,7 +105,24 @@ FAIL  rules/my_rule.yml: case(s) gone: login-with-mfa; verified negatives 3 -> 2
 
 New cases and new rules always pass. A change to the `why` text of a case passes too, because that text is for people.
 
-Sometimes a decrease is correct: a case was wrong, or a rule is retired. That is a decision of a person, not of the change itself, so the check stays red and a person who can merge decides. A team that wants a list only sets `sufficiency_ratchet = "report"` in `detproof.toml`.
+Sometimes a decrease is correct: a case was wrong, or a rule is retired. That is a decision of a person, so a person **accepts** it in the same change, and puts a name and a reason on it. The failure says how. For a rule that is still there, it prints a short code (a digest) of the decrease, and the person writes this in the rule's proof sidecar:
+
+```yaml
+accepted_decreases:
+  - owner: detection-team
+    reason: The case tested a field that the platform no longer writes.
+    digest: "3f2a9c41d07b6e58"
+```
+
+The digest stands for this exact decrease. If the change later removes one more case, the digest is different and the check fails again. For a rule that was deleted or renamed, the sidecar is gone too, so the person lists the rule in `detproof.toml`:
+
+```toml
+retired_rules = [
+  { rule = "rules/old_rule.yml", owner = "detection-team", reason = "Merged into rules/my_rule.yml." },
+]
+```
+
+The check then prints the decrease as `ACCEPTED`, with the owner and the reason, so the reviewer sees it. A team that wants a list only sets `sufficiency_ratchet = "report"` in `detproof.toml`.
 
 ## Gate 3: evidence
 
@@ -243,7 +260,8 @@ A failure message names the file and the item, and says what to change. Read it 
 | Case | A small test: events and a claim about what the rule does with them. |
 | Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
 | Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
-| Digest | A fingerprint of the parts of a rule that decide what it matches. A waiver holds one. |
+| Accepted decrease | A loss of proof that a person approved in the rule's proof sidecar, with an owner, a reason and the digest of that loss. |
+| Digest | A fingerprint. A waiver holds one of the parts of a rule that decide what it matches. An accepted decrease holds one of what the rule lost. |
 | Emulation name | A name, or the start of the names, that an emulation gives to the objects that it makes. |
 | Emulation | A safe, repeatable run of the attack technique that produces log records. |
 | Environment constant | A value that identifies the environment of the test data: an account id, a tenant id, a cluster name. |
@@ -255,12 +273,13 @@ A failure message names the file and the item, and says what to change. Read it 
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
 | Noisier | Said of a rule that raises more hits on the benign corpus than on the base ref. |
-| Owner | The person or team that approved a waiver or a budget, and that reviews it when it expires. |
+| Owner | The person or team that approved a waiver, a budget or a decrease, and that reviews a waiver or a budget when it expires. |
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof (of a rule) | What shows that a rule works: its cases, its evidence records, and the items that its near-misses exercise. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
 | Ratchet | The comparison of each rule's proof with the base ref. It fails a rule that has less proof than there. |
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
+| Retired rule | A rule that was removed on purpose. `retired_rules` in the config lists it with an owner and a reason. |
 | Rename test | The part of the sufficiency gate that renames the names of the test data and checks that the rule still fires. |
 | Report | A file with the results of a run for another tool, in JSON, JUnit or SARIF. |
 | SARIF | A standard file format for the results of code analysis. GitHub shows it as code scanning alerts. |

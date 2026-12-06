@@ -10,6 +10,7 @@
 - [x] Gate: evidence replay (fires on the marked attack records, quiet on a hard benign baseline); its records count for sufficiency
 - [x] Sufficiency: the rename test (a rule must not key on the names of its emulation or on its test environment), with the `naming` waiver
 - [x] Sufficiency: the ratchet against a base branch (`detproof check --base-ref`: a rule must not lose a case, a verified negative, an exercised item or a positive)
+- [x] Ratchet: a person accepts a decrease with an owner and a reason (`accepted_decreases` in the proof sidecar, `retired_rules` in the config)
 - [x] Gate: benign budget (hits on the slices of a benign corpus against the budget in the proof sidecar)
 - [x] Budgets: an owner and an expiry date (optional by config) for a budget that accepts noise; new and changed budgets in the `--base-ref` report
 - [x] Benign: a committed snapshot of the scores (`benign_scores`, `detproof scores --write`), and a comparison with the base branch
