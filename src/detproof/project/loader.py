@@ -89,6 +89,7 @@ class Project:
     benign_corpus: str | None = None
     benign_scores: str | None = None
     benign_noisier: str = "fail"
+    sufficiency_ratchet: str = "fail"
     pipelines: tuple = ()
     surface_fields: tuple = ()
     emulation_names: tuple = ()
@@ -285,6 +286,7 @@ def load(config_path=CONFIG_NAME):
                    benign_corpus=os.path.join(root, corpus) if corpus else None,
                    benign_scores=os.path.join(root, scores) if scores else None,
                    benign_noisier=config.get("benign_noisier", "fail"),
+                   sufficiency_ratchet=config.get("sufficiency_ratchet", "fail"),
                    pipelines=tuple(config.get("pipelines", ())),
                    surface_fields=tuple(config.get("surface_fields", ())),
                    emulation_names=tuple(config.get("emulation_names", ())),

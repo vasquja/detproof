@@ -83,6 +83,30 @@ environment_constants = ["123456789012"]       # ids of the lab: account, tenant
 
 The marker of an evidence entry (Gate 3) is renamed too, with no setup. The new names are random and differ in each run, so a rule cannot be written to pass.
 
+### The ratchet
+
+A ratchet is a tool that turns one way only. The sufficiency **ratchet** does the same for the proof of a rule: the proof may grow, and it must not shrink.
+
+Why is that needed? The sufficiency gate asks for one near-miss that matters. A rule with five near-misses still passes with four. So when a change breaks a rule and one near-miss starts to fail, there is a quick way to a green check: delete that case, or edit its events until it passes. Each gate is green, and the rule is worse than before.
+
+The ratchet closes that way. With `--base-ref`, the check compares each rule with the same rule on the branch that the change will merge into. It fails when the rule has **less proof** than there:
+
+- a case is gone, or its kind, its `breaks` or its events changed;
+- a near-miss or filtered record of an evidence file is gone;
+- an item of the rule had a near-miss on that branch and has none now;
+- the rule has fewer positives that pass;
+- the rule itself is gone (deleted or renamed);
+- the log source of the rule changed, so the benign gate scores it on other records.
+
+```text
+== sufficiency ratchet (compared with origin/main)
+FAIL  rules/my_rule.yml: case(s) gone: login-with-mfa; verified negatives 3 -> 2 (gone: case:login-with-mfa); item(s) that its negatives exercised, now untested: selection.additionalEventData.MFAUsed
+```
+
+New cases and new rules always pass. A change to the `why` text of a case passes too, because that text is for people.
+
+Sometimes a decrease is correct: a case was wrong, or a rule is retired. That is a decision of a person, not of the change itself, so the check stays red and a person who can merge decides. A team that wants a list only sets `sufficiency_ratchet = "report"` in `detproof.toml`.
+
 ## Gate 3: evidence
 
 A case is an event that a person typed. **Evidence** is a file of log records from a real or recorded run of the attack. It answers: "does the rule fire on what the attack really writes?"
@@ -213,7 +237,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | --- | --- |
 | Allowlist, filter | A `not` part of a rule that excludes known good activity. |
 | Atom, item | One condition of a rule, named `<block>.<field>`. `detproof cases --atoms RULE.yml` lists them. |
-| Base ref | The branch that a change will merge into. detproof compares waivers with it. |
+| Base ref | The branch that a change will merge into. detproof compares waivers, budgets, benign scores and the proof of each rule with it. |
 | Benign corpus | A folder of log records of normal activity, split into slices. |
 | Budget | How many hits on the benign corpus a rule may raise, with the reason, the owner and an expiry date. |
 | Case | A small test: events and a claim about what the rule does with them. |
@@ -233,7 +257,9 @@ A failure message names the file and the item, and says what to change. Read it 
 | Noisier | Said of a rule that raises more hits on the benign corpus than on the base ref. |
 | Owner | The person or team that approved a waiver or a budget, and that reviews it when it expires. |
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
+| Proof (of a rule) | What shows that a rule works: its cases, its evidence records, and the items that its near-misses exercise. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
+| Ratchet | The comparison of each rule's proof with the base ref. It fails a rule that has less proof than there. |
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
 | Rename test | The part of the sufficiency gate that renames the names of the test data and checks that the rule still fires. |
 | Report | A file with the results of a run for another tool, in JSON, JUnit or SARIF. |
