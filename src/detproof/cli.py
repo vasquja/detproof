@@ -277,7 +277,23 @@ def main(argv=None):
     cases.add_argument("--explain", action="store_true", help="print every case's block table")
     cases.add_argument("--atoms", action="store_true",
                        help="list each rule's condition atoms (for `breaks`) and exit")
+    probes = sub.add_parser("probes", help="print the golden probes: small rules and records "
+                                           "that show how detproof evaluates a rule, by "
+                                           "default and under each variant")
+    group = probes.add_mutually_exclusive_group()
+    group.add_argument("--check-doc", metavar="FILE",
+                       help="check that the probe table of this Markdown file is current, and "
+                            "that its text names each probe")
+    group.add_argument("--write-doc", metavar="FILE",
+                       help="write the probe table between the marker lines of this file")
     args = parser.parse_args(argv)
+    if args.command == "probes":
+        from .gates import variants
+        if args.check_doc:
+            return variants.print_doc_check(args.check_doc)
+        if args.write_doc:
+            return variants.write_doc(args.write_doc)
+        return variants.print_probes()
     if args.command == "check":
         reports = {kind: getattr(args, f"report_{kind}") for kind in ("json", "junit", "sarif")
                    if getattr(args, f"report_{kind}")}

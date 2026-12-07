@@ -287,3 +287,93 @@ class Check(Planted):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProbeDoc(unittest.TestCase):
+    """docs/semantics.md holds the table of the golden probes and names each one."""
+
+    DOC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "docs", "semantics.md")
+
+    def setUp(self):
+        self.ctx = variants.Context()
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.path = os.path.join(self._dir.name, "doc.md")
+        names = "".join(f"- `{ident}`\n" for ident, *_ in variants.PROBES)
+        self.current = (f"# Text\n\n{names}\n{variants.DOC_BEGIN}"
+                        f"{variants.doc_block(self.ctx)[0]}{variants.DOC_END}\n\nMore text.\n")
+
+    def problems(self, text):
+        with open(self.path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return [p.split(":")[0] for p in variants.check_doc(self.path, self.ctx)[0]]
+
+    def test_the_document_of_this_repository_is_current(self):
+        problems, named = variants.check_doc(self.DOC, self.ctx)
+        self.assertEqual(problems, [], "run `detproof probes --write-doc docs/semantics.md`")
+        self.assertGreaterEqual(named, len(variants.PROBES))
+
+    def test_the_table_is_the_same_text_without_re2(self):
+        ctx = variants.Context(variants=[v for v in variants.VARIANTS if v != "re2"])
+        self.assertEqual(variants.probes_table(ctx), variants.probes_table(self.ctx))
+        self.assertEqual(variants.probes_table(ctx)[1], 0)
+
+    def test_a_current_document_has_no_problem(self):
+        self.assertEqual(self.problems(self.current), [])
+
+    def test_a_changed_or_missing_row_is_stale(self):
+        self.assertEqual(self.problems(self.current.replace("| quiet |", "| fires |", 1)),
+                         ["STALE"])
+        last = variants.probes_table(self.ctx)[0][-1]
+        self.assertEqual(self.problems(self.current.replace(last + "\n", "", 1)), ["STALE"])
+
+    def test_the_markers_must_be_there_once_and_in_order(self):
+        self.assertEqual(self.problems(self.current.replace(variants.DOC_END, "")), ["ERROR"])
+        self.assertEqual(self.problems(f"{variants.DOC_END}\n{variants.DOC_BEGIN}\n"), ["ERROR"])
+        self.assertEqual(self.problems(self.current + variants.DOC_BEGIN + "\n"), ["ERROR"])
+
+    def test_a_name_that_is_no_probe_is_unknown(self):
+        self.assertEqual(self.problems(self.current + "A probe that is gone: `eq-letter-case`.\n"),
+                         ["UNKNOWN"])
+
+    def test_a_probe_that_the_text_does_not_name_is_unused(self):
+        self.assertEqual(self.problems(self.current.replace("- `eq-case`\n", "", 1)), ["UNUSED"])
+
+    def test_other_code_spans_and_code_blocks_are_no_names(self):
+        self.assertEqual(self.problems(
+            self.current + "`--check-doc` `check-me.py` `a_b-c`\n\n```\n`not-a-probe`\n```\n"), [])
+
+    def test_a_document_that_is_not_there_is_a_problem(self):
+        self.assertEqual([p.split(":")[0] for p in
+                          variants.check_doc(self.path + ".none", self.ctx)[0]], ["MISSING"])
+
+    def test_write_makes_a_stale_document_current_and_changes_no_other_text(self):
+        stale = self.current.replace("| quiet |", "| fires |", 1)
+        self.assertEqual(self.problems(stale), ["STALE"])
+        lines = []
+        self.assertEqual(variants.write_doc(self.path, self.ctx, lines.append), 0)
+        self.assertTrue(lines[0].startswith("wrote the probe table"))
+        with open(self.path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), self.current)
+        lines = []
+        self.assertEqual(variants.write_doc(self.path, self.ctx, lines.append), 0)
+        self.assertTrue(lines[0].startswith("unchanged:"))
+
+    def test_write_does_not_guess_where_the_table_goes(self):
+        with open(self.path, "w", encoding="utf-8") as fh:
+            fh.write("# No marker\n")
+        self.assertEqual(variants.write_doc(self.path, self.ctx, lambda *_: None), 1)
+        with open(self.path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "# No marker\n")
+
+    def test_the_command(self):
+        from detproof import cli
+        import contextlib
+        import io
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            self.assertEqual(cli.main(["probes"]), 0)
+            self.assertEqual(cli.main(["probes", "--check-doc", self.DOC]), 0)
+        self.assertIn("| `eq-case` |", text.getvalue())
+        self.assertIn("is current", text.getvalue())
