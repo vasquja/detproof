@@ -8,6 +8,7 @@ Prove Sigma detections in CI. A rule is done only when the checks show that it:
 4. **Stays within its benign budget** on a benign corpus.
 5. **Lints clean:** every `|re` value stays in a portable regex subset.
 6. **Holds in each representation:** the same hits when a list is stored, or a value is matched, in another way.
+7. **Is null-safe:** the same hits on a product that treats a missing field as SQL does.
 
 Rules are evaluated by a real Sigma backend (pySigma's SQLite backend), not by a hand-written matcher.
 
@@ -40,7 +41,7 @@ In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run
 
 ## Status
 
-Pre-release. The cases, sufficiency, evidence, benign, regex lint and variants gates work today ([docs/definition-of-done.md](docs/definition-of-done.md)). For what comes next, see [docs/roadmap.md](docs/roadmap.md).
+Pre-release. The cases, sufficiency, evidence, benign, regex lint, variants and null safety gates work today ([docs/definition-of-done.md](docs/definition-of-done.md)). For what comes next, see [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 
