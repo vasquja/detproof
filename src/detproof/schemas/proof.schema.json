@@ -198,6 +198,36 @@
           }
         }
       }
+    },
+    "accepted_changes": {
+      "type": "array",
+      "description": "Changes of the logic of the rule that no test proves and that a person accepted (the change proof of `detproof check --base-ref`). An entry accepts one exact set of changes: the one whose digest it holds.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "reason",
+          "digest"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The person or team that accepted the change."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why no test can tell the change apart."
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "The digest of the changes that are not proven. The check prints it. An entry with another digest accepts nothing."
+          }
+        }
+      }
     }
   }
 }

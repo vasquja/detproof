@@ -37,6 +37,7 @@ An accepted decrease is listed (ACCEPTED) and fails nothing. The config key
 `sufficiency_ratchet = "report"` makes the whole ratchet a list that fails nothing.
 """
 
+import contextlib
 import hashlib
 import io
 import os
@@ -156,16 +157,19 @@ def _git(root, *args, text=True):
                              if text else {}))
 
 
-def base_summaries(project, ref):
-    """(summaries of the rules of the project at `ref`, note). The summaries are None,
-    with the reason in the note, when the ref holds no project that this version can
-    load. Raises BaseError when git cannot read the ref."""
+@contextlib.contextmanager
+def base_project(project, ref):
+    """The project at `ref`, loaded from a temporary directory that holds the files
+    of the ref: yields (project, None), or (None, the reason) when the ref holds no
+    project that this version can load. Raises BaseError when git cannot read the
+    ref. The directory is removed when the block ends."""
     config = project.relative(project.config_path)
     if _git(project.root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").returncode:
         raise BaseError(f"git cannot read the base ref {ref!r} in {project.root} (in a "
                         "shallow clone, fetch the ref first)")
     if _git(project.root, "cat-file", "-e", f"{ref}:./{config}").returncode:
-        return None, f"{ref} holds no {config}: nothing to compare with."
+        yield None, f"{ref} holds no {config}: nothing to compare with."
+        return
     archive = _git(project.root, "archive", "--format=tar", ref, ".", text=False)
     if archive.returncode:
         raise BaseError(f"git cannot read the files of {ref!r} in {project.root}: "
@@ -177,15 +181,21 @@ def base_summaries(project, ref):
             base = project_module.load(os.path.join(tmp, config))
         except project_module.ProjectError as e:
             problem = str(e).replace(tmp + os.sep, "")
-            return None, (f"this version of detproof cannot load the project at {ref} "
-                          f"({problem}): nothing was compared.")
-        surface = sufficiency.SURFACE_FIELDS | set(base.surface_fields)
-        _, reports = sufficiency.run([(rule.path, rule.proof) for rule in base.rules],
-                                     surface=surface, out=lambda *_: None,
-                                     name=base.relative, root=base.root,
-                                     names=base.emulation_names,
-                                     constants=base.environment_constants)
-        return summaries(reports), None
+            yield None, (f"this version of detproof cannot load the project at {ref} "
+                         f"({problem}): nothing was compared.")
+            return
+        yield base, None
+
+
+def base_summaries(base):
+    """The summaries of the rules of a base project (base_project())."""
+    surface = sufficiency.SURFACE_FIELDS | set(base.surface_fields)
+    _, reports = sufficiency.run([(rule.path, rule.proof) for rule in base.rules],
+                                 surface=surface, out=lambda *_: None,
+                                 name=base.relative, root=base.root,
+                                 names=base.emulation_names,
+                                 constants=base.environment_constants)
+    return summaries(reports)
 
 
 def _escape(text, properties=False):
@@ -220,17 +230,18 @@ def _accepted(project, rule, lost):
                    f"the digest \"{digest}\"")
 
 
-def report(project, ref, reports, out=print, annotate=None, enforce=True):
+def report(project, ref, reports, base, note=None, out=print, annotate=None, enforce=True):
     """Print each rule that has less proof than at the base ref. Returns
     [(rule, message)] for the rules that fail for it (none when `enforce` is off).
+    `base` is the project at the ref (base_project(); None with the reason in `note`).
     With `annotate` (default: in GitHub Actions) each is an annotation on its file."""
     if annotate is None:
         annotate = os.environ.get("GITHUB_ACTIONS") == "true"
     out(f"== sufficiency ratchet (compared with {ref})")
-    base, note = base_summaries(project, ref)
     if base is None:
         out(note)
         return []
+    base = base_summaries(base)
     found = compare(base, summaries(reports),
                     exists=lambda rule: os.path.isfile(os.path.join(project.root, rule)))
     prefix = _git(project.root, "rev-parse", "--show-prefix").stdout.strip()

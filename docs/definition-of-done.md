@@ -115,6 +115,47 @@ A waiver sits in the same diff as its rule, so a change can add one. Two control
 - `detproof check --base-ref <ref>` prints each waiver that was added or changed compared with a ref of git, and in GitHub Actions it puts a warning annotation on the file ([ci.md](ci.md)). This is a report: it fails nothing.
 - For a hard control, make a person or team the code owner of the proof sidecars and require their review ([ci.md](ci.md)). Then no waiver merges without them.
 
+## The change proof
+
+`detproof check --base-ref <ref>` also compares the logic of each rule with the rule at the ref. Each change, undone alone, must change a verdict on the test data of the project. It is not a gate of `[gates]`: it runs with each `--base-ref`.
+
+**Pairs.** A rule file and a rule file of the base are a pair when they have the same Sigma `id` and one file on each side has it; else when they have the same path. A rule with no pair is new. A pair with equal `detection`, `correlation` and `logsource` blocks is unchanged and is not judged.
+
+**Undo mutants.** For each change of a pair, detproof builds the rule with that one change undone:
+
+| Change | The mutant |
+| --- | --- |
+| An added item, list value or map | It is dropped. |
+| A removed item, list value, map or block | It is added back. |
+| A changed item (value or modifiers) | It gets the item of the base. |
+| An added block | It gets the value that the operator above it ignores: under an `or` it never holds, under an `and` it always holds. |
+| A changed condition | It gets the condition of the base. |
+| A changed key of a correlation (`type`, `rules`, `group-by`, `timespan`, `condition`) | It gets the value of the base. |
+
+A list that is only reordered is no change. A mutant has a key such as `flt-value:filter_tools.Image="nc"`: the side (`sel` under no `not`, `flt` under a `not`, `mix`, `unused`), the kind of change, the item, and the value.
+
+**Proven.** A change is proven when one event set judges the mutant and the rule differently:
+
+- a positive case stops firing, or another case starts firing;
+- the attack file of an evidence entry loses a hit, or the benign file gains one;
+- a slice of the benign corpus that the rule reads gains a hit. A slice that loses a hit proves nothing: such a mutant is better on the corpus.
+
+An event set on which the rule itself fails is skipped. A mutant with the same compiled query as the rule, or with the same items and an equal condition (at most 10 items), is **equivalent** and needs no proof.
+
+| Line | Meaning |
+| --- | --- |
+| `ok` | The change is proven, by the event set that the line names. |
+| `same` | The mutant is equivalent, or the logic did not change. |
+| `new` | A new rule. For information, the line lists the discriminating items that no event set would miss if they were dropped. |
+| `pair` | The rule was paired by its id with a file of another name. |
+| `skip` | The rule or its test data cannot be read. Another gate reports that. |
+| `FAIL` | A change is not proven, or it cannot be undone alone (a renamed block, maps that moved, a mutant that does not compile). |
+| `ACCEPTED` | A person accepted the changes that are not proven. |
+
+To make a failure pass, add the test: a `filtered` case for a new allowlist value, a `near-miss` for a new selection item, a positive for a new selection value. Only when no test can tell the change apart does a person accept it, with an entry of `accepted_changes` in the proof sidecar: an `owner`, a `reason` and the `digest` that the failure prints. The digest is of the exact set of changes that are not proven. `change_proof = "report"` in the config makes the check a list (`OPEN`) that fails nothing.
+
+Limits: a changed `logsource` is not judged here (the ratchet reports it). The events are judged in one representation, as the other gates read them; a change that only shows on another representation of the data (for example a list that a product stores as sorted JSON text) is reported as not proven until the variants gate exists ([roadmap.md](roadmap.md)).
+
 ## The evidence gate
 
 A case is a small event set that a person wrote. Evidence is a file of records that a run of the emulation wrote, with a file of benign records as its control. The rule's proof sidecar names both files ([sidecars.md](sidecars.md)). A rule with no evidence entry is not checked by this gate.
