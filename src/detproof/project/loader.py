@@ -28,8 +28,8 @@ CASES_SUFFIX = ".cases.jsonl"
 PROOF_SUFFIX = ".proof.yml"
 
 # Each gate of the config schema, and the gates that this version implements.
-GATES = ("cases", "sufficiency", "evidence", "benign", "regex_lint")
-IMPLEMENTED = ("cases", "sufficiency", "evidence", "benign", "regex_lint")
+GATES = ("cases", "sufficiency", "evidence", "benign", "regex_lint", "variants")
+IMPLEMENTED = ("cases", "sufficiency", "evidence", "benign", "regex_lint", "variants")
 
 
 class ProjectError(Exception):

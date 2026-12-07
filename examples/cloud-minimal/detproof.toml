@@ -10,3 +10,4 @@ sufficiency = true
 evidence = true
 benign = true
 regex_lint = true
+variants = true

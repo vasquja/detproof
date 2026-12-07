@@ -228,6 +228,105 @@
           }
         }
       }
+    },
+    "expected_differences": {
+      "type": "array",
+      "description": "Differences under a representation variant that the rule cannot remove and that a person accepted (the variants gate). The gate prints the entry to write.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "variant",
+          "source",
+          "name",
+          "fault",
+          "lost",
+          "gained",
+          "items",
+          "reason",
+          "why",
+          "owner"
+        ],
+        "properties": {
+          "variant": {
+            "enum": [
+              "compact",
+              "sorted",
+              "multi",
+              "cs_like",
+              "re2"
+            ]
+          },
+          "source": {
+            "enum": [
+              "case",
+              "evidence"
+            ],
+            "description": "case: a case of the cases sidecar. evidence: a file of an evidence entry."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The name of the case, or the path of the evidence file as the gate prints it."
+          },
+          "fault": {
+            "enum": [
+              "loss",
+              "gain",
+              "loss+gain"
+            ]
+          },
+          "lost": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "description": "The hits of the default run that the variant does not give. A hit is the list of its record numbers in the event set."
+          },
+          "gained": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "description": "The hits of the variant that the default run does not give."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The items of the rule whose truth changes."
+          },
+          "reason": {
+            "enum": [
+              "KEY_ORDER",
+              "LIKE_CASE",
+              "LIST_TEXT"
+            ],
+            "description": "The cause, which must be a cause of the variant. KEY_ORDER (sorted): the item needs the key order of a list of objects. LIKE_CASE (cs_like): the item is a LIKE test and needs the letter case to be folded. LIST_TEXT (multi): the item reads the JSON text of a list."
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What in the rule makes the difference, and why it is accepted."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The person or team that accepted the difference."
+          }
+        }
+      }
     }
   }
 }

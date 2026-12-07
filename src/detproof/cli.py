@@ -107,6 +107,17 @@ def check(config, out=print, base_ref=None, reports=None):
                 ("re2", "the config sets `require_re2`, and the re2 module is missing")]))
         results += [report.result("regex_lint", rel(path), problems)
                     for path, (_, problems) in found.items()]
+    if "variants" in project.gates:
+        from .gates import variants
+        out(f"== variants ({len(project.rules)} rule file(s))")
+        code, found, faults = variants.run([(rule.path, rule.proof) for rule in project.rules],
+                                           out=out, name=rel, root=project.root,
+                                           require_re2=project.require_re2)
+        if code:
+            failed.append("variants")
+        if faults:
+            results.append(report.result("variants", config_file, faults))
+        results += [report.result("variants", r.name, r.failures, r.warnings) for r in found]
     if base_ref:
         from . import waivers
         try:

@@ -25,7 +25,9 @@ Done when a real detection repository gets the same results through detproof as 
 ## v0.2
 
 - [x] The change proof (mutant coverage): each change to a rule's logic is told apart by a case, an evidence file or a corpus record (`detproof check --base-ref`), with `accepted_changes` for a change that no test can prove
-- [ ] Representation variants (the same hits when a list is stored, or a value is matched, in another way); the change proof then also judges under each variant
+- [x] Gate: variants (the same hits when a list is stored, or a value is matched, in another way), with `expected_differences` in the proof sidecar
+- [ ] The change proof also judges under each variant
+- [ ] The probe table of the variants gate in `docs/semantics.md`, checked against the code
 - [ ] Null safety
 
 ## Later

@@ -265,6 +265,40 @@ detproof tests your rule with one engine only. So the **regex lint** gate reads 
 
 The gate needs no extra file. A rule with no `|re` item passes. [definition-of-done.md](definition-of-done.md) lists what is allowed and what to write in place of each refused part.
 
+## Gate 6: variants
+
+detproof tests a rule in one way: it puts the test records in one kind of table and searches them with one engine. The product that runs your rule in production does some things differently. The **variants** gate asks: *does the rule only work because of how detproof stores the data?*
+
+An example. A log record holds a list of groups:
+
+```json
+{"user": {"groups": ["admins", "dev"]}}
+```
+
+detproof stores that list as one piece of text: `["admins", "dev"]`, with a blank after the comma. A rule that looks for the text `"admins", "dev"` fires in each test. But another product stores the same list without the blank, and a third stores each group as a value of its own. There the rule finds nothing, and no test told you.
+
+So the gate runs the rule again on the same test records, once for each **variant**: another way to store or to match the same data.
+
+| Variant | What is different |
+| --- | --- |
+| `compact` | A list is text without blanks: `["admins","dev"]`. |
+| `sorted` | As `compact`, and the keys of each object in a list are in sorted order. |
+| `multi` | A list is not text. Each element is a value of its own, and an item is tested on one element at a time. |
+| `cs_like` | `contains`, `startswith`, `endswith` and wildcards do not ignore letter case. |
+| `re2` | A regular expression is run with the RE2 engine in place of Python's. Needs `pip install "detproof[re2]"`. |
+
+A rule passes when each variant gives the same hits as the normal run. When one does not, the gate shows which record changed, which item of the rule changed its answer, and the value that the item read:
+
+```text
+FAIL  rules/my_rule.yml: 3 event set(s)
+      FAIL difference: case positive admin-login: [compact] loss: fires by default, quiet as compact; the rule misses the technique on that representation
+          record #0: selection.user.groups: yes -> no; user.groups = '["admins", "dev"]'
+```
+
+The usual correction is in the rule: match one element (for example `user.groups|contains: admins`), and do not depend on blanks, on quotes, on key order or on letter case.
+
+Sometimes the rule cannot avoid a difference, or the difference does not matter for the products that you use. Then a person lists it as an **expected difference** in the rule's proof sidecar, with a reason, a sentence that says why, and an owner. The gate prints the entry to copy. Two variants have no such way out: a difference under `compact` or `re2` is always corrected in the rule.
+
 ## What the output means
 
 `detproof check` prints one section for each gate, and one line for each rule or entry.
@@ -301,7 +335,9 @@ A failure message names the file and the item, and says what to change. Read it 
 | Emulation name | A name, or the start of the names, that an emulation gives to the objects that it makes. |
 | Emulation | A safe, repeatable run of the attack technique that produces log records. |
 | Environment constant | A value that identifies the environment of the test data: an account id, a tenant id, a cluster name. |
+| Event set | The records of one test: one case, or one evidence file. |
 | Evidence | Log records of an emulation (attack file) with a control (benign file). |
+| Expected difference | A difference under a variant that a person accepted in the proof sidecar, with a reason, a why and an owner. |
 | Expiry date | The last day on which a waiver or a budget holds (`expires`). After it a person must look again. |
 | Gate | One check that `detproof check` runs. |
 | Hard baseline | A benign file that holds a record that is almost the attack. |
@@ -325,4 +361,5 @@ A failure message names the file and the item, and says what to change. Read it 
 | Stale | Said of the score snapshot when it does not match the rules and the corpus as they are now. |
 | Surface field | A field that says what kind of record this is, not what makes it an attack. |
 | Verified negative | A near-miss or filtered case that detproof has confirmed by flipping the one detail. |
+| Variant | Another way to store or to match the same records: a list without blanks, a list as separate values, a search that does not ignore letter case, another regex engine. |
 | Waiver | A written, temporary exception to a check for one rule, approved by a person. |
