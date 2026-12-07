@@ -667,6 +667,15 @@ def check_rule(rule_path, proof=None, ctx=None, root=None, name=None, require_re
 _IN_FORCE = {}
 
 
+def not_in_force(ctx):
+    """in_force(ctx), kept for the rest of this process: the probes give one answer
+    for one process."""
+    key = (type(ctx), ctx.default_records, tuple(ctx.variants))
+    if key not in _IN_FORCE:
+        _IN_FORCE[key] = in_force(ctx)
+    return _IN_FORCE[key]
+
+
 def run(rules, out=print, name=None, root=None, require_re2=False, ctx=None):
     """Check each rule of `rules` ((path, proof) pairs). Returns (exit code, results,
     faults): faults are the (check, message) problems of the gate itself (a variant
@@ -677,11 +686,8 @@ def run(rules, out=print, name=None, root=None, require_re2=False, ctx=None):
     if ctx.skipped and require_re2:
         faults.append(("re2", "the config sets `require_re2`, and "
                               + "; ".join(ctx.skipped.values())))
-    key = (type(ctx), ctx.default_records, tuple(ctx.variants))
-    if key not in _IN_FORCE:    # the probes give one answer for one process
-        _IN_FORCE[key] = in_force(ctx)
     faults += [("in_force", f"the variant {variant} is not in force: {why}")
-               for variant, why in _IN_FORCE[key].items()]
+               for variant, why in not_in_force(ctx).items()]
     if faults:
         for check, message in faults:
             out(f"ERROR {check}: {message}")

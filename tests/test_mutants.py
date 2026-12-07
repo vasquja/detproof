@@ -221,7 +221,7 @@ class Build(Planted):
         self.assertEqual(failures, [])
 
 
-class ChangeProof(Planted):
+class Project(Planted):
     def edit_rule(self, old, new):
         text = self.read(RULE)
         self.assertIn(old, text)
@@ -243,6 +243,9 @@ class ChangeProof(Planted):
                        "userIdentity.userName|startswith: ['break-glass-', 'svc-']")
 
     KEY = 'flt-value:filter_break_glass.userIdentity.userName="svc-"'
+
+
+class ChangeProof(Project):
 
     def test_no_change(self):
         code, text, section = self.check()
@@ -353,3 +356,137 @@ class ChangeProof(Planted):
             doc = json.load(fh)
         found = [r for r in doc["results"] if r["gate"] == "change_proof"]
         self.assertEqual([(r["file"], r["status"]) for r in found], [(RULE, "fail")])
+
+
+class Representations(Project):
+    """A change that only a variant can show is proven under that variant."""
+
+    UPPER = 'flt-value:filter_break_glass.userIdentity.userName="BREAK-GLASS-"'
+
+    def upper_value(self):
+        self.edit_rule("userIdentity.userName|startswith: 'break-glass-'",
+                       "userIdentity.userName|startswith: ['break-glass-', 'BREAK-GLASS-']")
+
+    def upper_case(self):
+        case = self.case("break-glass-login")
+        case["name"] = "break-glass-upper"
+        case["events"][0]["userIdentity"]["userName"] = "BREAK-GLASS-root"
+        self.add_case(case)
+
+    def test_a_letter_case_value_with_no_case_fails(self):
+        self.upper_value()
+        code, text, section = self.check()
+        self.assertEqual(code, 1, text)
+        self.assertIn(f"FAIL  {RULE}: change not proven: {self.UPPER}", section)
+
+    def test_a_case_proves_it_as_cs_like_only(self):
+        # By default LIKE folds letter case: the rule without the value filters the
+        # case too. A LIKE that does not fold tells the two apart.
+        self.upper_value()
+        self.upper_case()
+        code, text, section = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertIn(f"ok    {RULE}: {self.UPPER}: proven by the filtered case "
+                      "'break-glass-upper', as cs_like (LIKE does not fold letter case)", section)
+
+    def test_the_default_representation_is_named_by_no_suffix(self):
+        self.allow_svc()
+        case = self.case("break-glass-login")
+        case["name"] = "service-login"
+        case["events"][0]["userIdentity"]["userName"] = "svc-backup"
+        self.add_case(case)
+        _, _, section = self.check()
+        line = next(l for l in section.splitlines() if l.startswith("ok "))
+        self.assertTrue(line.endswith("proven by the filtered case 'service-login'"), line)
+
+    def test_a_variant_that_does_not_run_is_named(self):
+        from unittest import mock
+        from detproof import mutants
+        from detproof.gates import variants
+
+        def without_cs_like():
+            ctx = variants.Context()
+            ctx.variants = [v for v in ctx.variants if v != "cs_like"]
+            return ctx, {"cs_like": "it is not in force: planted"}
+
+        self.upper_value()
+        self.upper_case()
+        with mock.patch.object(mutants, "context", without_cs_like):
+            code, text, section = self.check()
+        self.assertEqual(code, 1, text)
+        self.assertIn("NOT RUN: variant cs_like: it is not in force: planted. No change is "
+                      "judged under it.", section)
+        self.assertIn(f"FAIL  {RULE}: change not proven: {self.UPPER}", section)
+
+
+class Shared(Planted):
+    """The shared store gives the hits of the variants gate, and an undo pays only
+    for the items that it changes."""
+
+    RECORDS = [
+        {"verb": "create", "user": {"name": "alice", "groups": ["admins", "dev"]}},
+        {"verb": "Create", "user": {"name": "bob", "groups": ["dev"]}},
+        {"verb": "create", "user": {"name": "carol", "groups": []}},
+        {"verb": "delete", "user": {"name": "dave"},
+         "rules": [{"verbs": ["*"], "apiGroups": [""]}]},
+        {"verb": "create", "user": {"name": "erin", "groups": ["x\"admins\"y"]}},
+    ]
+    DETECTIONS = [
+        {"s": {"verb": "create", "user.groups|contains": '"admins"'}, "condition": "s"},
+        {"s": {"verb|startswith": "CRE"}, "f": {"user.groups|re": "^dev$"},
+         "condition": "s and not f"},
+        {"s": {"user.groups|contains": '"admins", "dev"'},
+         "t": {"rules|re": '\\"verbs\\":\\s*\\[[^\\]]*\\],\\s*\\"apiGroups\\"'},
+         "condition": "s or t"},
+        {"s": {"user.groups": None}, "t": {"user.name|endswith": "E"}, "condition": "1 of them"},
+    ]
+
+    def rule(self, detection):
+        from detproof import explain
+        return explain.from_docs([{"title": "t", "logsource": {"product": "made-up"},
+                                   "detection": copy.deepcopy(detection)}])
+
+    def test_the_shared_run_gives_the_hits_of_the_variants_gate(self):
+        from detproof import mutants
+        from detproof.gates import variants
+        ctx = variants.Context()
+        differs = set()
+        for detection in self.DETECTIONS:
+            rule = self.rule(detection)
+            plain = variants.Run(rule, rule.sql, self.RECORDS, ctx)
+            store = mutants.Store(self.RECORDS, ctx)
+            shared = mutants.SharedRun(rule, rule.sql, store)
+            self.assertEqual(shared.hits, plain.hits)
+            for variant in ctx.variants:
+                self.assertEqual(shared.variant_hits(variant), plain.variant_hits(variant),
+                                 (detection, variant))
+                if plain.variant_hits(variant) != plain.hits:
+                    differs.add(variant)
+        # The records tell each variant of the records and of LIKE apart from the default.
+        self.assertLessEqual({"compact", "sorted", "multi", "cs_like"}, differs)
+
+    def test_an_undo_pays_only_for_the_item_that_it_changes(self):
+        from detproof import mutants
+        from detproof.gates import variants
+        ctx = variants.Context()
+        head = self.rule({"s": {"verb": "create", "user.groups|contains": "admins"},
+                          "condition": "s"})
+        undo = self.rule({"s": {"verb": "create", "user.groups|contains": "dev"},
+                          "condition": "s"})
+        store = mutants.Store(self.RECORDS, ctx)
+        mutants.SharedRun(head, head.sql, store).variant_hits("multi")
+        paid = store.computed
+        mutants.SharedRun(undo, undo.sql, store).variant_hits("multi")
+        # Two inputs (the default records and the rows of the elements), one changed item.
+        self.assertEqual(store.computed - paid, 2)
+
+    def test_a_set_that_one_representation_cannot_judge_is_skipped_there(self):
+        from detproof import mutants
+        from detproof.gates import variants
+        ctx = variants.Context()
+        rule = self.rule({"s": {"user.groups|neq": "dev"}, "condition": "s"})
+        evidence = mutants.Evidence("case", "c", "positive", self.RECORDS)
+        verdicts = mutants.Verdicts(rule, rule.sql, evidence, ctx, mutants.LazyStore(evidence, ctx))
+        self.assertIsNone(verdicts.get("multi"))
+        self.assertIsNotNone(verdicts.get("default"))
+        self.assertIsNotNone(verdicts.get("cs_like"))
