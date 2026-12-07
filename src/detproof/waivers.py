@@ -96,6 +96,25 @@ def budget_changes(project, ref):
     return out
 
 
+def expected_changes(project, ref):
+    """[(kind, proof path, entry)] for each expected difference of the variants gate
+    that the base ref does not hold as it is: kind is "added" or "changed"."""
+    out = []
+    for rule in project.rules:
+        entries = (rule.proof or {}).get("expected_differences")
+        if not entries:
+            continue
+        relative = project.relative(rule.proof_path)
+        old = _base_proof(project.root, ref, relative).get("expected_differences")
+        old = {(e.get("variant"), e.get("source"), e.get("name")): e
+               for e in (old if isinstance(old, list) else ()) if isinstance(e, dict)}
+        for entry in entries:
+            was = old.get((entry["variant"], entry["source"], entry["name"]))
+            if was != entry:
+                out.append(("added" if was is None else "changed", relative, entry))
+    return out
+
+
 def changes(project, ref):
     """[(kind, proof path relative to the root, waiver, changed fields)] for each
     waiver of the project that the base ref does not hold as it is: kind is "added"
@@ -155,6 +174,12 @@ def report(project, ref, out=print, annotate=None):
                          else "no expiry date")
                       + (f" ({', '.join(differ)} changed)" if differ else "")
                       + f": {reason}"))
+    expected = expected_changes(project, ref)
+    for kind, relative, entry in expected:
+        lines.append(("expected difference", kind, relative,
+                      f"expected difference [{entry['variant']}] {entry['source']} "
+                      f"{entry['name']}, {entry['fault']}, {entry['reason']}, owner "
+                      f"{entry['owner']}: {entry['why']}"))
     for what, kind, relative, detail in lines:
         out(f"{kind.upper():<8}{relative}: {detail}")
         if annotate:
@@ -170,4 +195,7 @@ def report(project, ref, out=print, annotate=None):
             "so a person approves each one in review.")
     else:
         out("No budget was added or changed.")
-    return len(found) + len(budgets)
+    if expected:
+        out(f"{len(expected)} expected difference(s) of the variants gate added or changed: "
+            "each is a human decision, so a person approves each one in review.")
+    return len(found) + len(budgets) + len(expected)

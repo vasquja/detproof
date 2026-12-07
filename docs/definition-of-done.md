@@ -9,6 +9,7 @@ A rule is done when each gate passes. A gate is a check that a machine runs; non
 | `evidence` | The rule fires on recorded telemetry of its own emulation and stays quiet on a hard benign baseline. | Works |
 | `benign` | The rule's hits on a benign corpus stay within its budget. | Works |
 | `regex_lint` | Each `re` value stays in a portable regex subset. | Works |
+| `variants` | The rule gives the same hits when the records are stored, or matched, in another way. | Works |
 
 ## The sufficiency gate
 
@@ -308,3 +309,56 @@ The rule fails also when its hits are inside its budget: the budget was accepted
 Not checked: a rule that is new, a rule that the base did not score, and a run without `--base-ref`. For those the budget alone decides. A rule that got quieter is listed as `QUIETER`.
 
 `benign_noisier = "report"` in the config makes the comparison a list that fails nothing.
+
+## The variants gate
+
+The other gates run a rule in one way: pySigma's SQLite backend on the table of the oracle ([semantics.md](semantics.md)). That fixes four things that each log store and search product decides in its own way: the JSON text of a list, a list as one value, the letter case of `LIKE`, and the dialect of a regular expression. The gate runs each rule again on the same records, once for each variant, and compares the hits with the default run.
+
+| Variant | How the run differs |
+| --- | --- |
+| `compact` | A list is JSON text without blanks, key order kept. The default text has a blank after each `,` and `:`. |
+| `sorted` | As `compact`, with the keys of each object sorted. |
+| `multi` | A list field has one value for each element (a scalar as it is, an object as its JSON text). An item holds when it holds on one value; `not item` holds when no value matches. An empty list has no value. |
+| `cs_like` | `LIKE` does not fold letter case, so `contains`, `startswith`, `endswith` and a wildcard value are case-sensitive. |
+| `re2` | RE2's search in place of Python's for `re`. Without the module `google-re2` the variant does not run and the gate says `NOT RUN`; `require_re2 = true` in the config makes that a failure. |
+
+The records are each case of the cases sidecar and each attack and benign file of the evidence entries (an **event set** each), from their raw records.
+
+| Check | Fails when |
+| --- | --- |
+| `loads` | The rule, its cases sidecar or an evidence file cannot be read. |
+| `difference` | An event set gives other hits under a variant, and no entry lists the difference. `loss`: a record that fires by default does not fire. `gain`: a record that is quiet by default fires. |
+| `check` | A variant cannot judge an event set. `multi` does not cover a correlation rule on records with a list, or an item that negates inside itself (`neq`) on a list. |
+| `expected` | An entry of `expected_differences` does not hold (below). |
+| `in_force` | A variant does not change what it must change on this machine (below). No rule is checked then. |
+| `weakened` | Warning only: a near-miss or filtered case stays quiet under a variant, but the item that it declares in `breaks` is no longer one flip from a hit there. |
+
+### Expected differences
+
+A difference that the rule cannot remove is a human decision. The entry lives in the rule's proof sidecar, and the failure prints it ready to copy:
+
+```yaml
+expected_differences:
+  - variant: multi
+    source: case                 # or evidence
+    name: admin-login            # the case, or the evidence file as the gate prints it
+    fault: loss
+    lost: [[0]]                  # the hits that the variant loses: lists of record numbers
+    gained: []
+    items: [selection.user.groups]
+    reason: LIST_TEXT
+    why: The rule reads the order of two elements, which only the text of the list holds.
+    owner: detection-team
+```
+
+| Reason | Variant | Meaning |
+| --- | --- | --- |
+| `KEY_ORDER` | `sorted` | The item reads a list as JSON text and needs the key order of the record. The gate refuses it when the same event set differs as `compact` text too. |
+| `LIKE_CASE` | `cs_like` | The item is a `LIKE` test and needs the letter case to be folded. |
+| `LIST_TEXT` | `multi` | The item reads a field that is a list, and needs its text. |
+
+`compact` and `re2` have no reason: correct such a difference in the rule. An entry fails when the run shows no such difference (stale: delete it), when its fault, hits or items are not those of the run, when its reason belongs to another variant, when its `why` or `owner` still starts with `TODO`, and when a second entry names the same event set and variant. `detproof check --base-ref` lists each entry that was added or changed, beside the waivers.
+
+### In force
+
+Before a rule runs, the gate proves that each variant works on this machine. A table of small **probes** (one detection, one record, and the answer by default and under each variant) is run, and each variant must give its declared answers, one of which differs from the default. A variant that changes nothing would pass every rule; the gate then fails with the check `in_force` and names the variant.

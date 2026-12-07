@@ -12,4 +12,6 @@ detproof evaluates a rule with one backend (pySigma's SQLite backend) on one rep
 | Field names | Two names that differ only in ASCII letter case are one field | none |
 | A correlation rule | One hit for each alert, holding each event that contributed | none |
 
+The variants gate runs each rule again with these options, one at a time, and fails a rule whose hits depend on one ([definition-of-done.md](definition-of-done.md)).
+
 The table refuses an event that it cannot hold as it is, and names the event and the keys: two keys of one event that differ only in ASCII letter case, a key named `_rowid` or `rowid`, two keys that give one dotted field, an integer outside 64 bits, NaN or Infinity, and text with a lone surrogate.

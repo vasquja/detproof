@@ -52,7 +52,7 @@ class Load(Planted):
         self.assertEqual(rule.proof["budget"], {"max_hits": 0, "mode": "enforce"})
         self.assertEqual(len(rule.proof["evidence"]), 1)
         self.assertEqual(loaded.gates, {"cases": True, "sufficiency": True, "evidence": True,
-                                        "benign": True, "regex_lint": True})
+                                        "benign": True, "regex_lint": True, "variants": True})
         self.assertEqual(loaded.orphans, ())
 
     def test_paths_are_relative_to_the_config_not_the_working_directory(self):
@@ -126,7 +126,7 @@ class Check(Planted):
         code, text = self.check()
         self.assertEqual(code, 0, text)
         self.assertIn(f"ok    rules/{STEM}.yml :: positive", text)
-        self.assertIn("PASSED: cases, sufficiency, evidence, benign, regex_lint", text)
+        self.assertIn("PASSED: cases, sufficiency, evidence, benign, regex_lint, variants", text)
         self.assertNotIn("Gates not run", text)
 
     def test_a_failing_case_fails_the_check(self):
@@ -147,11 +147,11 @@ class Check(Planted):
 
     def test_a_gate_turned_off_is_reported(self):
         self.write("detproof.toml", 'rules = ["rules/*.yml"]\n[gates]\ncases = false\nsufficiency = false\n'
-                                    'evidence = false\nregex_lint = false\n')
+                                    'evidence = false\nregex_lint = false\nvariants = false\n')
         code, text = self.check()
         self.assertEqual(code, 0)
         self.assertIn("Gates not run: cases, sufficiency, evidence, benign (the config names no "
-                      "benign_corpus), regex_lint", text)
+                      "benign_corpus), regex_lint, variants", text)
         self.assertIn("PASSED: no gate is on", text)
 
     def test_paths(self):

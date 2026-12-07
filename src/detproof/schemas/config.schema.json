@@ -46,13 +46,16 @@
         },
         "regex_lint": {
           "type": "boolean"
+        },
+        "variants": {
+          "type": "boolean"
         }
       },
       "description": "Turn a gate on or off. A gate that is left out is on when this version implements it. A gate that is set to true and that this version does not implement is an error."
     },
     "require_re2": {
       "type": "boolean",
-      "description": "The regex lint gate fails when the RE2 module (google-re2) is not installed. Without it the gate compiles each pattern with RE2 only when the module is there."
+      "description": "The regex lint gate and the variants gate fail when the RE2 module (google-re2) is not installed. Without it the regex lint gate compiles each pattern with RE2, and the variants gate runs its `re2` variant, only when the module is there."
     },
     "surface_fields": {
       "type": "array",
