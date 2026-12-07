@@ -316,6 +316,8 @@ The usual correction is in the rule: match one element (for example `user.groups
 
 Sometimes the rule cannot avoid a difference, or the difference does not matter for the products that you use. Then a person lists it as an **expected difference** in the rule's proof sidecar, with a reason, a sentence that says why, and an owner. The gate prints the entry to copy. Two variants have no such way out: a difference under `compact` or `re2` is always corrected in the rule.
 
+To see what each variant changes before you write a rule, read the table of **golden probes** in [semantics.md](semantics.md), or run `detproof probes`. Each row is one small rule item and one record, with the answer in the normal run and in each variant. For example, the row `list-quotes` shows that a value with JSON quotes fires on the text of a list and is quiet when each element is a value of its own.
+
 ## What the output means
 
 `detproof check` prints one section for each gate, and one line for each rule or entry.
@@ -357,6 +359,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Expected difference | A difference under a variant that a person accepted in the proof sidecar, with a reason, a why and an owner. |
 | Expiry date | The last day on which a waiver or a budget holds (`expires`). After it a person must look again. |
 | Gate | One check that `detproof check` runs. |
+| Golden probe | A very small experiment: one rule item and one record, with the answer (fires or quiet) in the normal run and in each variant. The probes show how detproof evaluates a rule. [semantics.md](semantics.md) has the table, and `detproof probes` prints it. |
 | Hard baseline | A benign file that holds a record that is almost the attack. |
 | Hit | One alert of a rule. On the benign corpus each hit is a false alarm. |
 | Marker | A value that the emulation puts in its own records, so that a match can be tied to it. |
