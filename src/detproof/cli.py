@@ -118,6 +118,14 @@ def check(config, out=print, base_ref=None, reports=None):
         if faults:
             results.append(report.result("variants", config_file, faults))
         results += [report.result("variants", r.name, r.failures, r.warnings) for r in found]
+    if "null_safety" in project.gates:
+        from .gates import null_safety
+        out(f"== null_safety ({len(project.rules)} rule file(s))")
+        code, found = null_safety.run([(rule.path, rule.proof) for rule in project.rules],
+                                      out=out, name=rel, root=project.root)
+        if code:
+            failed.append("null_safety")
+        results += [report.result("null_safety", r.name, r.failures, r.warnings) for r in found]
     if base_ref:
         from . import waivers
         try:

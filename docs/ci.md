@@ -24,6 +24,7 @@ sufficiency = true
 evidence = true                 # checks each rule whose proof sidecar names evidence
 regex_lint = true               # checks each `|re` value of each rule
 variants = true                 # runs each rule again with the records stored or matched in another way
+null_safety = true              # runs each rule again with SQL's meaning of a missing field
 ```
 
 The regex lint gate also compiles each pattern with RE2 when the Python module `google-re2` is installed (`pip install "detproof[re2]"`). The variants gate runs its `re2` variant only with that module. To make a missing module an error for both gates, put `require_re2 = true` at the top of the config, above `[gates]`.

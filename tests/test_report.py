@@ -62,9 +62,9 @@ class Json(Planted):
         self.assertTrue(doc["passed"])
         self.assertEqual(doc["failed"], [])
         self.assertEqual(doc["gates"], {gate: "passed" for gate in (
-            "cases", "sufficiency", "evidence", "benign", "regex_lint", "variants")})
+            "cases", "sufficiency", "evidence", "benign", "regex_lint", "variants", "null_safety")})
         self.assertEqual(doc["gates_not_run"], [])
-        self.assertEqual(doc["counts"], {"pass": 6, "warn": 0, "fail": 0, "skip": 0})
+        self.assertEqual(doc["counts"], {"pass": 7, "warn": 0, "fail": 0, "skip": 0})
         self.assertEqual({r["file"] for r in doc["results"]}, {RULE})
         self.assertTrue(all(r["findings"] == [] for r in doc["results"]))
 
@@ -131,8 +131,9 @@ class Junit(Planted):
         root = ElementTree.fromstring(texts["junit"])
         self.assertEqual(root.tag, "testsuites")
         self.assertEqual([s.get("name") for s in root],
-                         ["cases", "sufficiency", "evidence", "benign", "regex_lint", "variants"])
-        self.assertEqual(root.get("tests"), "6")
+                         ["cases", "sufficiency", "evidence", "benign", "regex_lint", "variants",
+                          "null_safety"])
+        self.assertEqual(root.get("tests"), "7")
         self.assertEqual(int(root.get("failures")),
                          sum(int(s.get("failures")) for s in root))
         lint = root.find("testsuite[@name='regex_lint']/testcase")

@@ -28,7 +28,8 @@ Done when a real detection repository gets the same results through detproof as 
 - [x] Gate: variants (the same hits when a list is stored, or a value is matched, in another way), with `expected_differences` in the proof sidecar
 - [x] The change proof also judges under each variant of the variants gate: a change that only another representation can show is proven there
 - [x] The probe table of the variants gate in `docs/semantics.md`, checked against the code (`detproof probes`, with `--check-doc` and `--write-doc`)
-- [ ] Null safety
+- [x] Gate: null safety (the same hits in two-valued and in three-valued logic, the null-safe guard and copy forms, field names in the letter case of the records)
+- [ ] Null safety: list the filter fields that each positive record carries, so that no record tests the rule without them
 
 ## Later
 
