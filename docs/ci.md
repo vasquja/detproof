@@ -11,6 +11,7 @@ benign_corpus = "benign"        # optional: the folder of benign slices; turns t
 benign_scores = "benign/scores.json"   # optional: the committed score snapshot (needs benign_corpus)
 benign_noisier = "fail"         # optional: "report" only lists a rule that got noisier than the base
 sufficiency_ratchet = "fail"    # optional: "report" only lists a rule that has less proof than the base
+retired_rules = []              # optional: rules removed on purpose, each with `rule`, `owner`, `reason`
 surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
 emulation_names = ["demo-"]     # optional: how your emulations name their objects (the rename test)
 environment_constants = ["123456789012"]   # optional: ids of the environment of your test data
@@ -91,7 +92,7 @@ FAIL  rules/my_rule.yml: case(s) gone: login-with-mfa; verified negatives 3 -> 2
 FAILED: 1 rule(s) have less proof than on origin/main. [...]
 ```
 
-A rule fails when a case or a verified negative is gone or changed, when an item lost its last negative, when fewer positives pass, when its log source changed, or when the rule file is gone ([definition-of-done.md](definition-of-done.md)). New cases and new rules pass. The ratchet reads the files of the base from git and runs the sufficiency gate on them, so it needs no file from an earlier run. In GitHub Actions each such rule gets an annotation. When a decrease is right, a person decides: the check stays failed for that change. Set `sufficiency_ratchet = "report"` to get a list that fails nothing.
+A rule fails when a case or a verified negative is gone or changed, when an item lost its last negative, when fewer positives pass, when its log source changed, or when the rule file is gone ([definition-of-done.md](definition-of-done.md)). New cases and new rules pass. The ratchet reads the files of the base from git and runs the sufficiency gate on them, so it needs no file from an earlier run. In GitHub Actions each such rule gets an annotation. When a decrease is right, a person accepts it in the same change, with an owner and a reason: an entry of `accepted_decreases` in the proof sidecar, or of `retired_rules` in the config for a rule that is gone. The run then prints it as `ACCEPTED`. Set `sufficiency_ratchet = "report"` to get a list that fails nothing.
 
 The lists of waivers and budgets fail nothing. A ref that git cannot read gives exit code 2.
 

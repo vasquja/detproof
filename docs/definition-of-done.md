@@ -82,7 +82,18 @@ How the base is measured: detproof puts the files of the project at the ref in a
 
 Not compared: a rule that is new, and a run without `--base-ref`. When the ref holds no `detproof.toml`, or holds a project that the installed version cannot load (for example after an upgrade that made a schema stricter), the run says so and compares nothing.
 
-A decrease is sometimes right: a case was wrong, a rule is retired or renamed. That is a human decision. The check stays failed, and a person with the right to merge decides. `sufficiency_ratchet = "report"` in the config makes the ratchet a list (`LESS`) that fails nothing; use it when you run the ratchet for information only, or in a job that is not required.
+A decrease is sometimes right: a case was wrong, a rule is retired or renamed. That is a human decision, and a person accepts it in the change that brings it:
+
+- **A rule that is still there:** an entry of `accepted_decreases` in its proof sidecar with an `owner`, a `reason` and the `digest` that the failure prints. The digest is of the exact list of what the rule lost (the text after the rule name), so an entry accepts that decrease and no other. When the base moves and the list changes, the digest changes too, and the person looks again.
+- **A rule that is gone:** an entry of `retired_rules` in `detproof.toml` with the `rule` (the path that the failure prints), an `owner` and a `reason`.
+
+```text
+ACCEPTED rules/my_rule.yml: case(s) gone: old-case; verified negatives 3 -> 2 (gone: case:old-case) (accepted by detection-team: The case tested a field that the platform no longer writes.)
+```
+
+An accepted decrease fails nothing. It is printed, and annotated in GitHub Actions, so the reviewer sees who accepted it and why. No expiry date applies: after the merge the base holds the new state, and the entry accepts nothing more. Remove old entries when you like. As for waivers, a code owner rule on the proof sidecars and the config makes this a hard control ([ci.md](ci.md)).
+
+`sufficiency_ratchet = "report"` in the config makes the ratchet a list (`LESS`) that fails nothing; use it when you run the ratchet for information only, or in a job that is not required.
 
 ### Waivers
 

@@ -104,6 +104,36 @@
         "minLength": 3
       },
       "description": "Values that identify the environment that your cases and evidence were recorded in (an account id, a tenant id, a cluster name). The sufficiency gate renames each of them as a whole value: the rule must still fire."
+    },
+    "retired_rules": {
+      "type": "array",
+      "description": "Rule files that a person removed on purpose (deleted or renamed). The sufficiency ratchet of `detproof check --base-ref` fails a rule of the base ref that is gone, unless it is listed here.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "owner",
+          "reason"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The path of the rule file as the ratchet prints it: relative to the config file, with forward slashes."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The person or team that accepted the removal."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why the rule is gone. For a renamed rule, name the new file."
+          }
+        }
+      }
     }
   }
 }

@@ -168,6 +168,36 @@
           }
         }
       }
+    },
+    "accepted_decreases": {
+      "type": "array",
+      "description": "Decreases of the proof of the rule that a person accepted (the sufficiency ratchet of `detproof check --base-ref`). An entry accepts one exact decrease: the one whose digest it holds.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "reason",
+          "digest"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The person or team that accepted the decrease."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why the rule may have less proof than before."
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "The digest of the decrease. The ratchet prints it. An entry with another digest accepts nothing."
+          }
+        }
+      }
     }
   }
 }

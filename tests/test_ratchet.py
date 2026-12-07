@@ -153,6 +153,77 @@ class Ratchet(Planted):
         self.assertIn("log source changed (product: aws/service: cloudtrail -> "
                       "product: aws/service: other)", self.decrease(text))
 
+    PROOF = f"rules/{STEM}.proof.yml"
+
+    def accept(self, digest, owner="detection-team"):
+        self.write(self.PROOF, self.read(self.PROOF) + "accepted_decreases:\n"
+                   f"  - owner: {owner}\n    reason: the case tested nothing real\n"
+                   f"    digest: \"{digest}\"\n")
+
+    def lose_a_case(self):
+        self.write_cases([c for c in self.cases() if c["name"] != "failed-login-no-mfa"])
+        code, text = self.check()
+        self.assertEqual(code, 1, text)
+        line = self.decrease(text)
+        self.assertIn("a human adds an entry to `accepted_decreases` in "
+                      f"`rules/{STEM}.proof.yml` with an `owner`, a `reason` and the digest",
+                      line)
+        return line.rsplit('"', 2)[1]
+
+    def test_an_accepted_decrease_passes_and_is_listed(self):
+        self.accept(self.lose_a_case())
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertIn(f"ACCEPTED {RULE}: case(s) gone: failed-login-no-mfa", text)
+        self.assertIn("(accepted by detection-team: the case tested nothing real)", text)
+        self.assertIn("1 rule(s) have less proof than on HEAD, each accepted by a person", text)
+
+    def test_an_entry_accepts_no_other_decrease(self):
+        self.accept(self.lose_a_case())
+        self.write_cases([c for c in self.cases() if c["name"] != "login-with-mfa"])
+        code, text = self.check()
+        self.assertEqual(code, 1, text)
+        self.assertIn("login-with-mfa", self.decrease(text))
+
+    def test_an_entry_needs_an_owner_a_reason_and_a_digest(self):
+        from detproof import project
+        for field in ("owner", "reason", "digest"):
+            lines = ["accepted_decreases:", "  - owner: o", "    reason: r",
+                     '    digest: "0123456789abcdef"']
+            text = "\n".join(ln for ln in lines if not ln.strip(" -").startswith(field))
+            self.write(self.PROOF, text.replace("    reason", "  - reason", 1)
+                       if field == "owner" else text)
+            with self.assertRaises(project.ProjectError) as raised:
+                project.load(self.config)
+            self.assertIn(f"'{field}' is a required property", str(raised.exception))
+
+    def two_rules(self):
+        shutil.copy(os.path.join(self.root, RULE), os.path.join(self.root, "rules", "other.yml"))
+        shutil.copy(os.path.join(self.root, CASES),
+                    os.path.join(self.root, "rules", "other.cases.jsonl"))
+        self.write("rules/other.proof.yml", "budget:\n  max_hits: 0\n")
+        self.rewrite()
+        self.commit("two rules")
+        for name in ("other.yml", "other.cases.jsonl", "other.proof.yml"):
+            os.remove(os.path.join(self.root, "rules", name))
+        self.rewrite()
+
+    def test_a_retired_rule_passes_and_is_listed(self):
+        self.two_rules()
+        code, text = self.check()
+        self.assertEqual(code, 1, text)
+        self.assertIn("a human adds it to `retired_rules` in `detproof.toml` "
+                      '(`rule = "rules/other.yml"`, an `owner` and a `reason`)', text)
+        config = self.read("detproof.toml")
+        at = config.index("[gates]")
+        self.write("detproof.toml", config[:at] + 'retired_rules = [{rule = "rules/other.yml", '
+                   'owner = "detection-team", reason = "merged into the first rule"}]\n'
+                   + config[at:])
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertIn("ACCEPTED rules/other.yml: the rule is on the base and not here", text)
+        self.assertIn("(accepted by detection-team: merged into the first rule)", text)
+
     def test_report_mode_lists_and_passes(self):
         self.write("detproof.toml",
                    'sufficiency_ratchet = "report"\n' + self.read("detproof.toml"))

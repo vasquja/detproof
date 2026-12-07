@@ -70,6 +70,15 @@ A budget above zero and a budget in `shadow` mode need a `why`. `unscored` is th
 
 A budget that accepts something (`max_hits` above zero, `shadow` mode, or `unscored`) also needs an `owner` and an `expires` date. After the date the rule is judged as a rule with no budget, until the owner reviews the budget and sets a new date. A date 6 to 12 months away is usual. With `budget_expiry = "optional"` in the config ([ci.md](ci.md)) a budget may leave `expires` out. A budget of zero in `enforce` mode needs neither field.
 
+```yaml
+accepted_decreases:
+  - owner: detection-team
+    reason: The case tested a field that the platform no longer writes.
+    digest: "3f2a9c41d07b6e58"   # 16 hex digits: the ratchet prints the digest to write
+```
+
+`accepted_decreases` is for the sufficiency ratchet of `detproof check --base-ref`: each entry accepts one exact loss of proof of the rule ([definition-of-done.md](definition-of-done.md)). Each entry needs `owner`, `reason` and `digest`.
+
 ## The benign corpus: `<name>.slice.yml`
 
 The folder that `benign_corpus` names in the config holds slices, at any depth. Schema: [`slice.schema.json`](../src/detproof/schemas/slice.schema.json). Example: [`examples/cloud-minimal/benign/`](../examples/cloud-minimal/benign/).

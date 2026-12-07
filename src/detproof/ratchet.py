@@ -23,10 +23,21 @@ The base is not read from a report that the base branch wrote. The files of the
 project at the ref are put in a temporary directory, and the sufficiency gate of
 THIS version runs on them, so both sides are measured in the same way.
 
-A decrease is a human decision. The config key `sufficiency_ratchet = "report"`
-makes the ratchet a list that fails nothing.
+A decrease is a human decision, and a person can ACCEPT one in the change that
+brings it:
+
+  * for a rule that is still there, an entry of `accepted_decreases` in its proof
+    sidecar with an owner, a reason and the digest of the decrease (the failure
+    prints it). The digest is of the exact list of what the rule lost, so the entry
+    accepts that decrease and no other;
+  * for a rule that is gone, an entry of `retired_rules` in the config with the
+    rule, an owner and a reason.
+
+An accepted decrease is listed (ACCEPTED) and fails nothing. The config key
+`sufficiency_ratchet = "report"` makes the whole ratchet a list that fails nothing.
 """
 
+import hashlib
 import io
 import os
 import subprocess
@@ -187,6 +198,28 @@ ADVICE = ("Restore what the rule lost. A case that fails is a finding about the 
           "green check. Only a human accepts a decrease")
 
 
+def decrease_digest(lost):
+    """The digest of one decrease: of the exact list of what the rule lost."""
+    return hashlib.sha256("\n".join(lost).encode("utf-8")).hexdigest()[:16]
+
+
+def _accepted(project, rule, lost):
+    """(the entry that accepts the decrease or None, how to accept it)."""
+    path = os.path.join(project.root, rule)
+    if not os.path.isfile(path):
+        entry = next((e for e in project.retired_rules if e["rule"] == rule), None)
+        return entry, ("if the rule was removed on purpose, a human adds it to "
+                       f"`retired_rules` in `{project.relative(project.config_path)}` "
+                       f"(`rule = \"{rule}\"`, an `owner` and a `reason`)")
+    digest = decrease_digest(lost)
+    proof = next((r.proof for r in project.rules if r.path == path), None) or {}
+    entry = next((e for e in proof.get("accepted_decreases", ()) if e["digest"] == digest),
+                 None)
+    return entry, ("if the decrease is right, a human adds an entry to `accepted_decreases` "
+                   f"in `{rule[:-len('.yml')]}.proof.yml` with an `owner`, a `reason` and "
+                   f"the digest \"{digest}\"")
+
+
 def report(project, ref, reports, out=print, annotate=None, enforce=True):
     """Print each rule that has less proof than at the base ref. Returns
     [(rule, message)] for the rules that fail for it (none when `enforce` is off).
@@ -201,23 +234,35 @@ def report(project, ref, reports, out=print, annotate=None, enforce=True):
     found = compare(base, summaries(reports),
                     exists=lambda rule: os.path.isfile(os.path.join(project.root, rule)))
     prefix = _git(project.root, "rev-parse", "--show-prefix").stdout.strip()
-    failed = []
+    failed, accepted = [], 0
     for rule, lost in found:
         detail = "; ".join(lost)
-        if enforce:
-            failed.append((rule, f"less proof than on {ref}: {detail}. {ADVICE}"))
-        out(f"{'FAIL ' if enforce else 'LESS '} {rule}: {detail}")
+        entry, how = _accepted(project, rule, lost)
+        fails = enforce and entry is None
+        if entry is not None:
+            accepted += 1
+            out(f"ACCEPTED {rule}: {detail} (accepted by {entry['owner']}: {entry['reason']})")
+        elif enforce:
+            failed.append((rule, f"less proof than on {ref}: {detail}. {ADVICE}: {how}"))
+            out(f"FAIL  {rule}: {detail}. Only {how}")
+        else:
+            out(f"LESS  {rule}: {detail}")
         if annotate:
             gone = not os.path.isfile(os.path.join(project.root, rule))
-            out(f"::{'error' if enforce else 'warning'} "
+            out(f"::{'error' if fails else 'warning'} "
                 + ("" if gone else f"file={_escape(prefix + rule, True)},")
                 + f"title={_escape('detproof: rule lost proof', True)}::"
-                + _escape(f"{rule}: {detail}"))
+                + _escape(f"{rule}: {detail}"
+                          + (f" (accepted by {entry['owner']}: {entry['reason']})"
+                             if entry else "")))
     if failed:
         out(f"FAILED: {len(failed)} rule(s) have less proof than on {ref}. {ADVICE}.")
+    elif len(found) > accepted:
+        out(f"{len(found) - accepted} rule(s) have less proof than on {ref}: a person "
+            "decides in review whether that is accepted.")
     elif found:
-        out(f"{len(found)} rule(s) have less proof than on {ref}: a person decides in "
-            "review whether that is accepted.")
+        out(f"{accepted} rule(s) have less proof than on {ref}, each accepted by a person: "
+            "a reviewer checks each reason.")
     else:
         out(f"No rule has less proof than on {ref} ({len(base)} rule(s) compared).")
     return failed
