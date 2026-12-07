@@ -141,7 +141,9 @@ A list that is only reordered is no change. A mutant has a key such as `flt-valu
 - the attack file of an evidence entry loses a hit, or the benign file gains one;
 - a slice of the benign corpus that the rule reads gains a hit. A slice that loses a hit proves nothing: such a mutant is better on the corpus.
 
-An event set on which the rule itself fails is skipped. A mutant with the same compiled query as the rule, or with the same items and an equal condition (at most 10 items), is **equivalent** and needs no proof.
+**Representations.** Each event set is judged as the other gates read it (the default representation) and under each variant of the [variants gate](#the-variants-gate): `compact`, `sorted`, `multi`, `cs_like`, and `re2` when the module is installed. A change is proven when one representation tells the mutant apart from the rule. An `ok` line names the variant when it is not the default: `proven by the filtered case 'x', as cs_like (LIKE does not fold letter case)`. So a correction that only a variant can show is proven, for example an anchored value for a list that a product holds as separate values. The variants run here whether the `variants` gate of the project is on or off. A variant that does not run (RE2 is not installed, or the variant is not in force) gets the line `NOT RUN: variant <name>: <why>. No change is judged under it.`
+
+An event set on which the rule itself fails under a representation is skipped under that one. A mutant with the same compiled query as the rule, or with the same items and an equal condition (at most 10 items), is **equivalent** and needs no proof.
 
 | Line | Meaning |
 | --- | --- |
@@ -155,7 +157,7 @@ An event set on which the rule itself fails is skipped. A mutant with the same c
 
 To make a failure pass, add the test: a `filtered` case for a new allowlist value, a `near-miss` for a new selection item, a positive for a new selection value. Only when no test can tell the change apart does a person accept it, with an entry of `accepted_changes` in the proof sidecar: an `owner`, a `reason` and the `digest` that the failure prints. The digest is of the exact set of changes that are not proven. `change_proof = "report"` in the config makes the check a list (`OPEN`) that fails nothing.
 
-Limits: a changed `logsource` is not judged here (the ratchet reports it). The events are judged in one representation, as the other gates read them; a change that only shows on another representation of the data (for example a list that a product stores as sorted JSON text) is reported as not proven until the variants gate exists ([roadmap.md](roadmap.md)).
+Limits: a changed `logsource` is not judged here (the ratchet reports it). The representations are those of the variants gate and no more: a change that only shows on a representation that detproof does not model is reported as not proven, and a person accepts it.
 
 ## The evidence gate
 

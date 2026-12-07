@@ -155,6 +155,23 @@ The usual way to green is to add the test that the change needs. For the example
 ok    rules/my_rule.yml: flt-value:filter_break_glass.userIdentity.userName="svc-": proven by the filtered case 'service-login'
 ```
 
+Some changes only matter on another log product. Think of a change that adds the upper-case form of the same name, because one product does not ignore letter case when it compares text:
+
+```yaml
+filter_break_glass:
+  userIdentity.userName|startswith:
+    - 'break-glass-'
+    - 'BREAK-GLASS-'  # new
+```
+
+The way detproof normally runs a rule ignores letter case for `startswith`, so there the copy without the new value excludes `BREAK-GLASS-root` too, and no test can tell the two apart. So the change proof runs each test again in each **variant** of the variants gate ([Gate 6](#gate-6-variants)). One variant that tells the copy from the rule is enough, and the line names it:
+
+```text
+ok    rules/my_rule.yml: flt-value:filter_break_glass.userIdentity.userName="BREAK-GLASS-": proven by the filtered case 'break-glass-upper', as cs_like (LIKE does not fold letter case)
+```
+
+You do nothing more for this: write the case as always, and detproof tries each variant.
+
 A change that only rewords the title or the description, or that puts a list in another order, is no change of the logic and needs no test. A new rule has nothing to compare with, so the other gates judge it.
 
 Sometimes no test can exist, for example when the change rewrites a regular expression in an equal form. Then a person accepts the change in the proof sidecar, with an owner, a reason and the code that the failure prints (`accepted_changes`, like `accepted_decreases` above). A team that wants a list only sets `change_proof = "report"`.
@@ -327,7 +344,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Benign corpus | A folder of log records of normal activity, split into slices. |
 | Budget | How many hits on the benign corpus a rule may raise, with the reason, the owner and an expiry date. |
 | Case | A small test: events and a claim about what the rule does with them. |
-| Change proof | The check that each change to the logic of a rule is proven by a test: some test must judge the rule and the rule without the change differently. |
+| Change proof | The check that each change to the logic of a rule is proven by a test: some test must judge the rule and the rule without the change differently, in the normal run or in one variant. |
 | Chokepoint | A rule that fires on every record of one kind on purpose. Also the name of the waiver for it. |
 | Correlation rule | A Sigma rule that fires on a group of events, for example two steps by one user in five minutes. Each step is a **base** rule. |
 | Accepted decrease | A loss of proof that a person approved in the rule's proof sidecar, with an owner, a reason and the digest of that loss. |

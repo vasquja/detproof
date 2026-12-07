@@ -58,7 +58,19 @@ key `change_proof = "report"` makes the whole check a list that fails nothing.
 A NEW rule gets a line for information: the discriminating items whose drop no
 event set tells apart.
 
-The events are judged as the gates read them (one representation).
+REPRESENTATIONS. Each event set is judged as the gates read it (the default
+representation) and under each variant of the variants gate (compact, sorted,
+multi, cs_like, and re2 when the module re2 is there). A change is proven when one
+representation tells the mutant apart from the rule, and the line names it. So a
+correction that only a variant can show is proven: an anchored value for a list
+with one value for each element, or a letter-case correction that only a
+case-sensitive LIKE sees. The variants run here whether the `variants` gate of the
+project is on or off. An event set that the rule fails under a representation is
+skipped under that one.
+
+COST. The rule and all its undo mutants share one store for each event set: its
+records and tables under each representation, and the records on which each item
+holds. An undo pays only for its own query and for the items that it changes.
 """
 
 import copy
@@ -72,7 +84,7 @@ import yaml
 
 from . import explain
 from .explain import core
-from .gates import benign, cases, evidence as evidence_gate, sufficiency
+from .gates import benign, cases, evidence as evidence_gate, sufficiency, variants
 from .oracle import events as oracle
 
 # The block that never holds: one item on a field that no record has.
@@ -343,6 +355,7 @@ class Undo:
         self.value, self.reach = value, reach
         self.key = None
         self.status, self.killed_by, self.detail = None, None, ""
+        self.representation = None  # the representation that killed it
 
     def name(self, side_text):
         head = f"{side_text}-{self.kind}" if side_text else self.kind
@@ -756,11 +769,17 @@ def locate(detection):
 
 class Evidence:
     """One event set of the project: a case, an evidence file or a corpus slice.
-    `events` are flat records."""
+    `raw` are the records as the file holds them, or a function that reads them (a
+    corpus slice is read when a mutant is first judged on it)."""
 
-    def __init__(self, source, name, kind, events):
-        self.source, self.name, self.kind, self.events = source, name, kind, events
-        self._table = None
+    def __init__(self, source, name, kind, raw):
+        self.source, self.name, self.kind, self._raw = source, name, kind, raw
+
+    @property
+    def raw(self):
+        if callable(self._raw):
+            self._raw = self._raw()
+        return self._raw
 
     @property
     def label(self):
@@ -769,20 +788,6 @@ class Evidence:
         if self.source == "evidence":
             return f"the {self.kind} file {self.name}"
         return f"the benign slice {self.name}"
-
-    @property
-    def table(self):
-        if self._table is None:
-            self._table = oracle.EventTable(self.events)
-        return self._table
-
-    def hits(self, sql):
-        """The hits as a set of tuples of event indices; None when the set cannot be
-        judged with this query."""
-        try:
-            return {tuple(h) for h in self.table.hit_indices(sql)}
-        except Exception:  # noqa: BLE001
-            return None
 
 
 def head_fails(evidence, hits):
@@ -811,15 +816,204 @@ def kills(evidence, head, mutant):
     return bool(covered(mutant) - covered(head))        # a corpus slice gains a hit
 
 
-class Judge:
-    """Judges the undo mutants of one rule on the event sets of the project."""
+class Store:
+    """What one event set gives to every rule that is judged on it: its records and
+    tables under each representation, and the records on which each item holds
+    (keyed by the item's SQL). The rule and all its undo mutants share one store, so
+    an undo pays only for the items that it changes and for its own query."""
 
-    def __init__(self, head_docs, evidence, model=None):
+    def __init__(self, raw, ctx):
+        self.raw, self.ctx = raw, ctx
+        self.flat = ctx.default_records(raw)
+        self.table = oracle.EventTable(self.flat)
+        self.lists = any(variants.has_list(e) for e in raw)
+        self.records = {}       # compact, sorted -> the flattened records
+        self.tables = {}        # input -> EventTable
+        self.inputs = {}        # compact, sorted -> the input (variants.Run.input_of)
+        self.holds = {}         # (input, item SQL) -> {record index}
+        self.elements = None    # the table of the multi-valued model, see element_rows()
+        self.fields = None      # the list fields of the records (lower case)
+        self.computed = 0       # item queries run on this store (a test reads it)
+
+    def record_input(self, variant, run):
+        if variant not in self.inputs:
+            self.inputs[variant] = variants.Run.input_of(run, variant)
+        return self.inputs[variant]
+
+    def item_holds(self, key, sql, table):
+        if (key, sql) not in self.holds:
+            self.computed += 1
+            self.holds[(key, sql)] = {i for hit in table.hit_indices(sql) for i in hit}
+        return self.holds[(key, sql)]
+
+    def list_fields(self):
+        _table, _base, element = self.element_rows()
+        if self.fields is None:
+            self.fields = {name for ids in element for name in ids}
+        return self.fields
+
+    def multi_holds(self, field, sql):
+        """The records on which an item on `field` holds in the multi-valued model: on
+        one element of the list when the record holds the field as a list, else on
+        the record's scalar row."""
+        if ("multi", field, sql) not in self.holds:
+            table, base, element = self.element_rows()
+            rows = self.item_holds("multi-rows", sql, table)
+            self.holds[("multi", field, sql)] = {
+                i for i in range(len(self.raw))
+                if (any(r in rows for r in element[i][field]) if element[i].get(field)
+                    else base[i] in rows)}
+        return self.holds[("multi", field, sql)]
+
+    def element_rows(self):
+        """(table, base, element) as variants.multi_truth() builds them: one row for
+        each record (its scalar fields) and one for each element of a list."""
+        if self.elements is None:
+            rows, base, element = [], [], []
+            for raw in self.raw:
+                scalars, lists = variants.split_lists(raw)
+                base.append(len(rows))
+                rows.append(scalars)
+                ids = {}
+                for name, values in lists.items():
+                    ids[name.lower()] = list(range(len(rows), len(rows) + len(values)))
+                    rows += [dict(scalars, **{name: v}) for v in values]
+                element.append(ids)
+            self.elements = (oracle.EventTable(rows), base, element)
+        return self.elements
+
+
+def holding(node, sets, every):
+    """The records on which a condition tree of the explainer holds, from the records
+    on which each item holds: two-valued, as the explainer reads a row."""
+    op = node[0]
+    if op == "id":
+        return sets[node[1]]
+    if op == "not":
+        return every - holding(node[1], sets, every)
+    parts = [holding(child, sets, every) for child in node[1]]
+    if op == "and":
+        return set.intersection(every, *parts)
+    return set().union(*parts)
+
+
+class SharedRun(variants.Run):
+    """variants.Run on a Store. It gives the same hits as Run: the tables and the
+    records on which each item holds come from the store, and the hits of the multi
+    variant are composed from sets of records, not from one row per record."""
+
+    def __init__(self, rule, sql, store):     # noqa: super().__init__ builds new tables
+        self.rule, self.sql, self.raw, self.ctx = rule, sql, store.raw, store.ctx
+        self.store = store
+        self.flat, self.table, self.lists = store.flat, store.table, store.lists
+        self.hits = variants._canon(self.table.hit_indices(sql))
+        self.words = variants.sql_words(rule, sql)
+        self._records, self._tables = store.records, store.tables
+        self._input, self._hits, self._truth, self._flips = {}, {}, {}, {}
+
+    def input_of(self, variant):
+        if variant in ("compact", "sorted") and self.ctx.shortcuts:
+            return self.store.record_input(variant, self)
+        return super().input_of(variant)
+
+    def item_sets(self, key):
+        """{atom: records on which the item holds} on one input: None (the default
+        records) or "multi" (variants.multi_truth(): an item on a list field holds
+        when it holds on one element)."""
+        rule = self.rule
+        if key != "multi":
+            table = self.variant_table(key)
+            return {atom: self.store.item_holds(key, sql, table)
+                    for atom, sql in rule.items.items()}
+        out = {}
+        for atom in rule.items:
+            field = (rule.item_field[atom] or "").lower()
+            if field in self.store.list_fields() and rule.item_negates(atom):
+                raise ValueError(f"item {atom} negates inside itself (`|neq`) on a list: the "
+                                 "multi-valued model does not say if one value or every value "
+                                 "must differ")
+            out[atom] = self.store.multi_holds(field, rule.item_sql(atom))
+        return out
+
+    def variant_hits(self, variant):
+        if variant != "multi" or self.rule.is_correlation or self.input_of(variant) is None:
+            return super().variant_hits(variant)
+        if variant not in self._hits:
+            every = set(range(len(self.raw)))
+            composed = [[i] for i in sorted(holding(self.rule.tree, self.item_sets(None), every))]
+            if composed != self.hits:
+                raise ValueError("internal error: the items' default values, composed "
+                                 f"through the condition, give hits {composed}; the "
+                                 f"compiled rule gives {self.hits} (report it)")
+            self._hits[variant] = [[i] for i in sorted(holding(self.rule.tree,
+                                                                self.item_sets("multi"), every))]
+        return self._hits[variant]
+
+
+class Verdicts:
+    """The hits of one rule on one event set, for each representation, computed when
+    asked. None: the representation cannot judge the set (the variants gate names
+    such a rule itself)."""
+
+    def __init__(self, rule, sql, evidence, ctx, store=None):
+        self.rule, self.sql, self.evidence, self.ctx = rule, sql, evidence, ctx
+        self.store = store
+        self.run, self.cache = None, {}
+
+    def get(self, representation):
+        if representation not in self.cache:
+            try:
+                if self.run is None:
+                    self.run = (variants.Run(self.rule, self.sql, self.evidence.raw, self.ctx)
+                                if self.store is None else
+                                SharedRun(self.rule, self.sql, self.store.get()))
+                hits = (self.run.hits if representation == "default"
+                        else self.run.variant_hits(representation))
+                self.cache[representation] = {tuple(h) for h in hits}
+            except Exception:  # noqa: BLE001 - that representation does not judge the set
+                self.cache[representation] = None
+        return self.cache[representation]
+
+
+class LazyStore:
+    """The Store of one event set, built on first use (an undo that the first event
+    set kills needs no table of the others)."""
+
+    def __init__(self, evidence, ctx):
+        self.evidence, self.ctx, self.store = evidence, ctx, None
+
+    def get(self):
+        if self.store is None:
+            self.store = Store(self.evidence.raw, self.ctx)
+        return self.store
+
+
+def context():
+    """The variants that the change proof judges under: each variant that runs here
+    and is in force (variants.not_in_force()). Returns (Context, {variant: why it
+    does not run})."""
+    ctx = variants.Context()
+    skipped = dict(ctx.skipped)
+    for variant, why in variants.not_in_force(ctx).items():
+        skipped[variant] = f"it is not in force: {why}"
+    ctx.variants = [v for v in ctx.variants if v not in skipped]
+    return ctx, skipped
+
+
+class Judge:
+    """Judges the undo mutants of one rule on the event sets of the project, under the
+    default representation and under each variant of `ctx`."""
+
+    def __init__(self, head_docs, evidence, model=None, ctx=None):
+        self.ctx = ctx or context()[0]
+        self.representations = ["default"] + list(self.ctx.variants)
         self.rule = model or explain.from_docs(copy.deepcopy(head_docs))
         self.sql = self.rule.sql
         self.evidence = evidence
-        self.head = {}              # index of the event set -> the hits of the rule
-        self.failing = set()        # labels of the event sets that the rule fails
+        self.stores = [LazyStore(e, self.ctx) for e in evidence]
+        self.head = [Verdicts(self.rule, self.sql, e, self.ctx, s)
+                     for e, s in zip(evidence, self.stores)]
+        self.failing = set()        # (label of the event set, representation)
 
     def judge(self, undo):
         """Set undo.status (killed, not-killed, equivalent or invalid); return the
@@ -833,19 +1027,20 @@ class Judge:
         if sql == self.sql or same_logic(self.rule, rule):
             undo.status = "equivalent"
             return rule
-        for n, evidence in enumerate(self.evidence):
-            if n not in self.head:
-                self.head[n] = evidence.hits(self.sql)
-            before = self.head[n]
-            if before is None:
-                continue
-            if head_fails(evidence, before):
-                self.failing.add(evidence.label)
-                continue
-            after = evidence.hits(sql)
-            if after is not None and kills(evidence, before, after):
-                undo.status, undo.killed_by = "killed", evidence.label
-                return rule
+        for evidence, head, store in zip(self.evidence, self.head, self.stores):
+            mutant = Verdicts(rule, sql, evidence, self.ctx, store)
+            for representation in self.representations:
+                before = head.get(representation)
+                if before is None:
+                    continue
+                if head_fails(evidence, before):
+                    self.failing.add((evidence.label, representation))
+                    continue
+                after = mutant.get(representation)
+                if after is not None and kills(evidence, before, after):
+                    undo.status, undo.killed_by = "killed", evidence.label
+                    undo.representation = representation
+                    return rule
         undo.status = "not-killed"
         return rule
 
@@ -886,29 +1081,30 @@ def evidence_of(project, rule, logsource, slices):
         if errors:
             raise Fault(f"its cases sidecar has an error: {errors[0]}"
                         + (f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""))
-        out += [Evidence("case", c["name"], c["kind"], [oracle.flatten(e) for e in c["events"]])
-                for c in found]
+        out += [Evidence("case", c["name"], c["kind"], c["events"]) for c in found]
     for entry in (rule.proof or {}).get("evidence", ()):
         for which in ("attack", "benign"):
             try:
                 path = evidence_gate._resolve(rule.proof_path, entry[which], project.root)
                 name = project.relative(path)
+                evidence_gate.load_events(path, name)     # each record fits a table
                 out.append(Evidence("evidence", name, which,
-                                    evidence_gate.load_events(path, name)))
+                                    evidence_gate.load_records(path, name)))
             except (evidence_gate.EvidenceError, OSError) as e:
                 raise Fault(f"its {which} file cannot be read: {e}") from None
-    out += [Evidence("corpus", s.id, "benign", s.events) for s in slices
-            if benign.reads(s.logsource, logsource)]
+    out += [Evidence("corpus", s.id, "benign",
+                     lambda s=s: evidence_gate.load_records(s.records_path))
+            for s in slices if benign.reads(s.logsource, logsource)]
     return out
 
 
-def judge_pair(report, base_docs, head_docs, evidence, model=None):
+def judge_pair(report, base_docs, head_docs, evidence, model=None, ctx=None):
     """Build the undo mutants of one changed pair and judge each one."""
     builder = Builder(base_docs, head_docs).build()
     report.faults += builder.faults
     judge = None
     for undo in builder.undos:
-        judge = judge or Judge(head_docs, evidence, model)
+        judge = judge or Judge(head_docs, evidence, model, ctx)
         mutant_model = judge.judge(undo)
         finish(undo, judge.rule, mutant_model)
         if undo.reach and undo.status != "invalid":
@@ -921,7 +1117,7 @@ def judge_pair(report, base_docs, head_docs, evidence, model=None):
     return report
 
 
-def new_rule_report(report, head_docs, evidence, surface, model=None):
+def new_rule_report(report, head_docs, evidence, surface, model=None, ctx=None):
     """For information: the discriminating items whose drop no event set tells apart."""
     model = model or explain.from_docs(copy.deepcopy(head_docs))
     if model.is_correlation:
@@ -943,7 +1139,7 @@ def new_rule_report(report, head_docs, evidence, surface, model=None):
             docs = copy.deepcopy(head_docs)
             drop_key(docs[n]["detection"], block, 0 if index is None else index, key)
             undo = Undo("drop", (f"{ref}/" if ref else "") + atom, docs)
-            judge = judge or Judge(head_docs, evidence, model)
+            judge = judge or Judge(head_docs, evidence, model, ctx)
             judge.judge(undo)
             if undo.status in ("not-killed", "equivalent"):
                 report.report_only.append(undo.target)
@@ -953,10 +1149,12 @@ def new_rule_report(report, head_docs, evidence, surface, model=None):
 # ---- the run ----------------------------------------------------------------------
 
 
-def run(project, base, slices=()):
+def run(project, base, slices=(), ctx=None):
     """[Report] for each rule of `project`, compared with the project `base` (the
-    files of the base ref). `slices` are the slices of the benign corpus."""
+    files of the base ref). `slices` are the slices of the benign corpus, `ctx` the
+    variants to judge under (context())."""
     remember_compiles()
+    ctx = ctx or context()[0]
     surface = sufficiency.SURFACE_FIELDS | set(project.surface_fields)
     head_docs, base_docs, reports = {}, {}, []
     by_rel = {project.relative(r.path): r for r in project.rules}
@@ -991,9 +1189,9 @@ def run(project, base, slices=()):
                 raise Fault(f"the rule does not load: {type(e).__name__}: {e}") from None
             found = evidence_of(project, by_rel[rel], model.logsource, slices)
             if report.status == "changed":
-                judge_pair(report, base_docs[report.base_rel], docs, found, model)
+                judge_pair(report, base_docs[report.base_rel], docs, found, model, ctx)
             else:
-                new_rule_report(report, docs, found, surface, model)
+                new_rule_report(report, docs, found, surface, model, ctx)
         except Fault as e:
             report.status, report.error = "error", str(e)
     return sorted(reports, key=lambda r: r.rel)
@@ -1024,7 +1222,8 @@ def report(project, ref, base, note=None, slices=(), out=print, annotate=None, e
     if base is None:
         out(note)
         return []
-    reports = run(project, base, slices)
+    ctx, skipped = context()
+    reports = run(project, base, slices, ctx)
     proofs = {project.relative(r.path): r.proof or {} for r in project.rules}
     failed, counts, annotations = [], {"proven": 0, "equivalent": 0, "accepted": 0}, []
     for r in reports:
@@ -1040,7 +1239,9 @@ def report(project, ref, base, note=None, slices=(), out=print, annotate=None, e
             for u in r.undos:
                 if u.status == "killed":
                     counts["proven"] += 1
-                    out(f"ok    {r.rel}: {u.key}: proven by {u.killed_by}")
+                    out(f"ok    {r.rel}: {u.key}: proven by {u.killed_by}"
+                        + ("" if u.representation == "default" else
+                           f", as {u.representation} ({variants.HOW[u.representation]})"))
                 elif u.status == "equivalent":
                     counts["equivalent"] += 1
                     out(f"same  {r.rel}: {u.key}: equivalent (the rule without the change "
@@ -1076,6 +1277,8 @@ def report(project, ref, base, note=None, slices=(), out=print, annotate=None, e
         for rel, detail, fails in annotations:
             out(f"::{'error' if fails else 'warning'} file={_escape(prefix + rel, True)},"
                 f"title={_escape('detproof: change not proven', True)}::{_escape(detail)}")
+    for variant, why in skipped.items():
+        out(f"NOT RUN: variant {variant}: {why}. No change is judged under it.")
     changed = sum(1 for r in reports if r.status == "changed")
     new = sum(1 for r in reports if r.status == "new")
     if failed:

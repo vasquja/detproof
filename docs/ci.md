@@ -105,7 +105,7 @@ FAIL  rules/other_rule.yml: change not proven: sel-item:selection.CommandLine. [
 FAILED: 1 rule(s) have a change that no test proves.
 ```
 
-A change fails when no case, evidence file or corpus record judges the rule and the rule without the change differently ([concepts.md](concepts.md) explains it with an example). The way to green is the missing test. When no test can exist, a person accepts the change with an entry of `accepted_changes` in the proof sidecar. Set `change_proof = "report"` to get a list that fails nothing. In the reports this check has the gate name `change_proof`.
+A change fails when no case, evidence file or corpus record judges the rule and the rule without the change differently, by default or under one variant of the variants gate ([concepts.md](concepts.md) explains it with an example). The way to green is the missing test. When no test can exist, a person accepts the change with an entry of `accepted_changes` in the proof sidecar. Set `change_proof = "report"` to get a list that fails nothing. In the reports this check has the gate name `change_proof`.
 
 The lists of waivers and budgets fail nothing. A ref that git cannot read gives exit code 2.
 
