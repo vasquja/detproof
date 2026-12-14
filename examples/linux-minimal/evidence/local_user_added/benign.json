@@ -1,0 +1,41 @@
+[
+  {
+    "time": "2026-02-04T14:05:01Z",
+    "host": "lab-01",
+    "type": "SYSCALL",
+    "syscall": "execve",
+    "success": "yes",
+    "exe": "/usr/bin/id",
+    "comm": "id",
+    "pid": 9101,
+    "auid": "4294967295",
+    "uid": "0",
+    "proctitle": "id demo-svc-user"
+  },
+  {
+    "time": "2026-02-04T14:05:03Z",
+    "host": "lab-01",
+    "type": "SYSCALL",
+    "syscall": "execve",
+    "success": "yes",
+    "exe": "/usr/sbin/useradd",
+    "comm": "useradd",
+    "pid": 9102,
+    "auid": "4294967295",
+    "uid": "0",
+    "proctitle": "useradd -M -s /usr/sbin/nologin demo-svc-user"
+  },
+  {
+    "time": "2026-02-04T14:05:09Z",
+    "host": "lab-01",
+    "type": "SYSCALL",
+    "syscall": "execve",
+    "success": "yes",
+    "exe": "/usr/sbin/userdel",
+    "comm": "userdel",
+    "pid": 9103,
+    "auid": "4294967295",
+    "uid": "0",
+    "proctitle": "userdel demo-svc-user"
+  }
+]

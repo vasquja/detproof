@@ -1,0 +1,24 @@
+{
+  "_doc": "Written by `detproof scores --write`. Do not edit by hand.",
+  "rules": {
+    "rules/local_user_added.yml": {
+      "hits": 0,
+      "rate_per_10k": 0.0,
+      "records": 9,
+      "slices": {
+        "linux-admin-day": 0
+      }
+    }
+  },
+  "schema": 1,
+  "slices": {
+    "linux-admin-day": {
+      "logsource": {
+        "product": "linux",
+        "service": "auditd"
+      },
+      "records": 9,
+      "sha256": "bc1df1f744c6298f79b972ac9af5609532eeb60819c56a0f61b9ca3a22ae69eb"
+    }
+  }
+}

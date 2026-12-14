@@ -1,0 +1,6 @@
+id: linux-admin-day
+logsource:
+  product: linux
+  service: auditd
+records: linux-admin-day.jsonl
+description: One morning of routine administration on two servers, with package installs that add system users at no login session (synthetic).

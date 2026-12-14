@@ -1,0 +1,12 @@
+rules = ["rules/*.yml"]
+benign_corpus = "benign"
+benign_scores = "benign/scores.json"
+emulation_names = ["demo-"]
+
+[gates]
+cases = true
+sufficiency = true
+evidence = true
+benign = true
+regex_lint = true
+variants = true

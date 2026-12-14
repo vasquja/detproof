@@ -23,7 +23,16 @@ A `detproof.toml` at the repository root says where the rules and the benign cor
 ```bash
 pip install -e .
 detproof check --config examples/cloud-minimal/detproof.toml
+detproof check --config examples/linux-minimal/detproof.toml
 ```
+
+Each example is a small project with one made-up rule, its cases, recorded evidence and a benign corpus. Copy one as a start for your own repository.
+
+| Example | The rule |
+| --- | --- |
+| [examples/cloud-minimal](examples/cloud-minimal) | AWS CloudTrail: a console login without MFA, with an allowlist for break-glass accounts. |
+| [examples/linux-minimal](examples/linux-minimal) | Linux auditd: a local user added from a login session, not by a boot-time service. |
+| [examples/waiver](examples/waiver) | A rule that cannot pass the sufficiency gate, with the waiver that a person wrote for it. |
 
 In your own repository, add a `detproof.toml` ([docs/ci.md](docs/ci.md)) and run `detproof check`.
 
