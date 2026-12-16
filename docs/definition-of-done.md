@@ -10,6 +10,7 @@ A rule is done when each gate passes. A gate is a check that a machine runs; non
 | `benign` | The rule's hits on a benign corpus stay within its budget. | Works |
 | `regex_lint` | Each `re` value stays in a portable regex subset. | Works |
 | `variants` | The rule gives the same hits when the records are stored, or matched, in another way. | Works |
+| `null_safety` | The rule gives the same hits when a test on a missing field is NULL (SQL's three-valued logic). | Works |
 
 ## The sufficiency gate
 
@@ -364,3 +365,44 @@ expected_differences:
 ### In force
 
 Before a rule runs, the gate proves that each variant works on this machine. A table of small **probes** (one detection, one record, and the answer by default and under each variant) is run, and each variant must give its declared answers, one of which differs from the default. A variant that changes nothing would pass every rule; the gate then fails with the check `in_force` and names the variant.
+
+## The null safety gate
+
+`null_safety = true` in `[gates]` (on when left out). The other gates read `not` as Sigma does: a record without the field of a filter does not match the filter, so `selection and not filter` fires on it. A backend with SQL semantics (ES|QL and other SQL backends) uses three-valued logic: a test on a missing field is NULL, `NOT NULL` is NULL, and the search keeps only true. There the same condition drops each record that lacks the field.
+
+The gate runs each rule two times on each event set (each case of the cases sidecar, each attack and benign file of the evidence entries): as the other gates run it, and compiled without the null-safe wrapper of the backend, on a table where a regular expression on a missing field is NULL. The hits must be the same.
+
+| Check | Fails when |
+| --- | --- |
+| `loads` | The rule, its cases sidecar or an evidence file cannot be read. |
+| `no_records` | The rule has no case and no evidence file: nothing shows that it is null-safe. |
+| `lost` | An event set gives other hits in three-valued logic. The lines name each lost record and each negation whose operand is NULL on it: a `not`, or an item that negates inside itself (`neq`), with the items that are NULL and the fields they read. For a correlation the lines name the base rule and the record. |
+| `structure` | A null guard or a null-safe copy is not a correct one (below). This check does not need a record. |
+| `field_case` | The rule reads a field that a record carries in another letter case. SQLite matches column names without regard to case, so each gate reads the field, but Lucene, Splunk and ES\|QL do not. For a correlation this covers the group-by fields, the counted field and the time too. |
+| `check` | An event set cannot be judged. |
+
+**The two null-safe forms.** Each has the same verdict as the plain `not` in Sigma's logic.
+
+A *guard*, for a filter whose every map reads the field that a record can lack: join the `not` with a block that the field is absent.
+
+```yaml
+sel_no_dry_run:
+  dryRun: null
+condition: selection and (sel_no_dry_run or not filter_dry_run)
+```
+
+`not` may also take several such filters: `not (filter_a or filter_b)` or `not 1 of filter_*`.
+
+A *copy*, for a filter whose maps read different fields: repeat each map as a block of its own, and read each one only where its field is present.
+
+```yaml
+condition: selection and not (filter and
+    ((filter_uri and not sel_no_uri) or
+     (filter_body and not sel_no_body)))
+```
+
+**`structure` failures.** A guard on a near spelling of a field that the filter reads (another letter case, or a typing error: the guard is then true on each record); a guard on a field that only some maps of its filter read (it changes the rule); a guard on several fields whose filter tests values (it holds only where all the fields are absent); a copy that does not repeat the maps of its filter exactly, or that tests a field that no guard of its term covers. If the gate reads a real selection as a broken guard, write `sel_no_x or not filter` as `not (filter and not sel_no_x)`: it means the same and is not read as a guard.
+
+Three-valued logic can only lose hits. A hit that only the three-valued run has is reported as an internal error.
+
+Limit: the gate proves null safety on the records that the cases and the evidence files hold. A filter on a field that each positive record carries is never tested without the field. When a record of the log source can lack the field, add a positive case without it. There is no list of exceptions for this gate: a team whose products all use Sigma's meaning turns the gate off.

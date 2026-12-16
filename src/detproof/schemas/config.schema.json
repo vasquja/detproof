@@ -49,6 +49,9 @@
         },
         "variants": {
           "type": "boolean"
+        },
+        "null_safety": {
+          "type": "boolean"
         }
       },
       "description": "Turn a gate on or off. A gate that is left out is on when this version implements it. A gate that is set to true and that this version does not implement is an error."

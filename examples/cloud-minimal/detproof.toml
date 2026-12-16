@@ -11,3 +11,4 @@ evidence = true
 benign = true
 regex_lint = true
 variants = true
+null_safety = true
