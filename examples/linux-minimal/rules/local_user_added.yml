@@ -1,0 +1,20 @@
+title: Local user added from a login session (toy example)
+id: 3c1b9e44-7d0a-4b6f-8f15-2a6c0d9e5b02
+status: experimental
+description: A toy rule for the detproof examples. The program useradd runs with success, and the process belongs to a login session. A boot-time provisioning service has no login session, and the rule leaves it out.
+author: detproof examples
+date: 2026-12-14
+logsource:
+  product: linux
+  service: auditd
+detection:
+  selection:
+    type: SYSCALL
+    syscall: execve
+    exe|endswith: /useradd
+    success: 'yes'
+  # auditd writes the login id 4294967295 ("unset") for a process that no login started.
+  filter_no_login_session:
+    auid: '4294967295'
+  condition: selection and not filter_no_login_session
+level: medium

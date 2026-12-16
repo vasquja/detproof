@@ -1,0 +1,13 @@
+# Recorded events that the rule is replayed on (the evidence gate). The attack file
+# is what a run of the emulation wrote from a login session. The benign file is its
+# control: the same commands from a service that no login started.
+evidence:
+  - attack: ../evidence/local_user_added/attack.json
+    benign: ../evidence/local_user_added/benign.json
+    marker:
+      value: demo-svc-user
+      fields: [proctitle]
+# How many hits on the benign corpus the rule may raise (the benign gate).
+budget:
+  max_hits: 0
+  mode: enforce

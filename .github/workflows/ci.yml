@@ -20,4 +20,18 @@ jobs:
           detproof check --config examples/cloud-minimal/detproof.toml
           --report-json report.json --report-junit report.xml --report-sarif report.sarif
       - run: python -c "import json; assert json.load(open('report.json'))['passed']; json.load(open('report.sarif'))"
+      - run: detproof check --config examples/linux-minimal/detproof.toml
       - run: detproof check --config examples/waiver/detproof.toml
+  # The action of this repository, as a user's workflow runs it, on each example.
+  action:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        example: [cloud-minimal, linux-minimal]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./action
+        with:
+          config: examples/${{ matrix.example }}/detproof.toml
+          json-file: report.json
+      - run: python -c "import json; assert json.load(open('report.json'))['passed']"

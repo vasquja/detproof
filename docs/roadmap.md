@@ -17,7 +17,7 @@
 - [x] Gate: regex lint (each `re` value stays in a portable subset; compiles with RE2 when `google-re2` is installed)
 - [x] CLI: `check`, `paths`, `cases`
 - [x] Reports in JSON, JUnit and SARIF (`detproof check --report-json|--report-junit|--report-sarif FILE`)
-- [ ] GitHub Action and two toy examples (cloud, Linux auditd)
+- [x] GitHub Action and two toy examples (cloud, Linux auditd); CI runs the action on each example
 - [ ] Planted-artifact tests: each gate rejects its planted bad artifacts
 
 Done when a real detection repository gets the same results through detproof as through its own gates.
