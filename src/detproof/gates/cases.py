@@ -394,7 +394,14 @@ def run(rule_paths, explain_all=False, out=print, name=None, collect=None):
             found.append(("loads", "no such rule file"))
             failures += 1
             continue
-        result = run_rule(path)
+        try:
+            result = run_rule(path)
+        except Exception as e:  # noqa: BLE001 - a file that is no rule is a finding, not a crash
+            message = f"the rule does not load: {type(e).__name__}: {e}"
+            out(f"ERROR {rule_path}: {message}")
+            found.append(("loads", message))
+            failures += 1
+            continue
         if result is None:
             out(f"NONE  {rule_path}: no {os.path.basename(cases_path(path))}")
             if collect is not None:

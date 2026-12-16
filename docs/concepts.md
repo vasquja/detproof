@@ -367,6 +367,12 @@ Two more things the gate checks, because they break a rule on other products in 
 
 The gate can only test what the test records show. If each positive case carries the `dryRun` field, the gate never sees a record without it. So when a field can be missing in real logs, add a positive case without it.
 
+## How detproof checks itself
+
+A gate that never fails proves nothing. So the tests of detproof plant mistakes: each test makes one small wrong change to a copy of the Linux example (a made-up rule and made-up data), and then runs the whole of `detproof check` on the copy. Examples of a plant are a positive case that no longer fires, an evidence file that is gone, a benign record that the rule hits, and a rule change that no test tells apart.
+
+A plant passes its test only when the check fails, the gate that owns the problem is the gate that reports it, and the output holds the expected reason. The plants are in `tests/test_planted.py`. When you write a gate of your own or change one, add the mistake that it must catch there.
+
 ## What the output means
 
 `detproof check` prints one section for each gate, and one line for each rule or entry.
@@ -420,6 +426,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Owner | The person or team that approved a waiver, a budget or a decrease, and that reviews a waiver or a budget when it expires. |
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof (of a rule) | What shows that a rule works: its cases, its evidence records, and the items that its near-misses exercise. |
+| Planted artifact | A file with a deliberate mistake that a test of detproof gives to a gate. The test passes only when the gate rejects the file. |
 | Proof sidecar | The file `<rule name>.proof.yml` beside a rule. |
 | Ratchet | The comparison of each rule's proof with the base ref. It fails a rule that has less proof than there. |
 | Regular expression, `re` | A pattern for text in a rule item whose name ends in `|re`. |
