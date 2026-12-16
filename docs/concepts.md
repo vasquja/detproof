@@ -318,6 +318,55 @@ Sometimes the rule cannot avoid a difference, or the difference does not matter 
 
 To see what each variant changes before you write a rule, read the table of **golden probes** in [semantics.md](semantics.md), or run `detproof probes`. Each row is one small rule item and one record, with the answer in the normal run and in each variant. For example, the row `list-quotes` shows that a value with JSON quotes fires on the text of a list and is quiet when each element is a value of its own.
 
+## Gate 7: null safety
+
+Many rules have this shape: *fire on the behavior, but not when it comes from a known exception*.
+
+```yaml
+detection:
+  selection:
+    verb: delete
+  filter_dry_run:
+    dryRun: All
+  condition: selection and not filter_dry_run
+```
+
+Now a record arrives that has no `dryRun` field at all: `{"verb": "delete"}`. Does the rule fire?
+
+In Sigma the answer is yes. The record does not match the filter, so `not filter_dry_run` is true. detproof and many products work like this.
+
+But some products follow the rules of SQL (for example Elastic's ES|QL and other SQL engines). In SQL, a test on a field that is not there is not false. It is **NULL**, which means "unknown". "Not unknown" is still unknown, and a search keeps only the records that are surely true. So on such a product the rule **drops each record that has no `dryRun` field**, and that can be most of the real attacks. No other gate sees this, because each of them uses Sigma's meaning.
+
+The **null safety** gate runs each rule a second time with SQL's meaning, on the same test records (the cases and the evidence files). It fails when a record that fires the first time is lost the second time, and it names the record, the `not` and the missing field:
+
+```text
+== null_safety (1 rule file(s))
+FAIL  rules/my_rule.yml: 2 event set(s)
+      FAIL lost: case positive delete-without-dry-run: fires in two-valued logic, not in three-valued logic
+          record #0 is lost:
+            `not filter_dry_run` is NULL (block filter_dry_run):
+                filter_dry_run.dryRun is NULL: dryRun = <absent>
+```
+
+("Two-valued logic" is true or false. "Three-valued logic" is true, false or NULL.)
+
+The correction is a **guard**: say in the rule what happens when the field is not there.
+
+```yaml
+  sel_no_dry_run:
+    dryRun: null          # "the record has no dryRun field"
+  condition: selection and (sel_no_dry_run or not filter_dry_run)
+```
+
+For a record without the field, `sel_no_dry_run` is true on each product, so the rule fires on each product. For a record with the field, the filter decides as before. The rule means the same as before in Sigma, and now it means the same in SQL too.
+
+Two more things the gate checks, because they break a rule on other products in the same silent way:
+
+- **A guard that does not fit its filter**, for example a guard on `dryrun` beside a filter on `dryRun`. Such a guard is true on each record, so the filter never applies.
+- **A field name in another letter case than the records have.** detproof ignores the letter case of a field name, and most products do not. A rule that reads `Verb` when the log writes `verb` passes each test here and never fires there.
+
+The gate can only test what the test records show. If each positive case carries the `dryRun` field, the gate never sees a record without it. So when a field can be missing in real logs, add a positive case without it.
+
 ## What the output means
 
 `detproof check` prints one section for each gate, and one line for each rule or entry.
@@ -366,6 +415,8 @@ A failure message names the file and the item, and says what to change. Read it 
 | Mutant | A copy of a rule with one change undone. The change proof builds one for each change. A test that tells it apart from the rule "kills" it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
 | Noisier | Said of a rule that raises more hits on the benign corpus than on the base ref. |
+| Null safety | A rule is null-safe when it gives the same hits on a product that treats a missing field as SQL does (the test is NULL, "unknown") as in Sigma (the test is false). |
+| Guard | A block such as `sel_no_x: {field: null}` that is joined with `or` to a `not filter`. It says that a record without the field fires, so the rule does not depend on how a product treats a missing field. |
 | Owner | The person or team that approved a waiver, a budget or a decrease, and that reviews a waiver or a budget when it expires. |
 | Portable subset | The parts of the regular expression language that the common search products read in the same way. |
 | Proof (of a rule) | What shows that a rule works: its cases, its evidence records, and the items that its near-misses exercise. |
