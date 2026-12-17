@@ -41,6 +41,21 @@ class Example(unittest.TestCase):
         self.assertEqual(cli.main(["cases", "--atoms", RULE]), 0)
 
 
+class Broken(unittest.TestCase):
+    def test_a_file_that_is_no_rule_is_a_finding_and_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "broken.yml")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("title: broken\ndetection:\n  condition: selection\n")
+            with open(cases.cases_path(path), "w", encoding="utf-8") as fh:
+                fh.write("")
+            lines, found = [], {}
+            self.assertEqual(cases.run([path], out=lines.append, collect=found), 1)
+        self.assertIn(f"ERROR {path}: the rule does not load: SigmaLogsourceError",
+                      "\n".join(lines))
+        self.assertEqual(found[path][0][0], "loads")
+
+
 class Planted(unittest.TestCase):
     """A sidecar with one planted line beside a copy of the example rule."""
 

@@ -18,7 +18,7 @@
 - [x] CLI: `check`, `paths`, `cases`
 - [x] Reports in JSON, JUnit and SARIF (`detproof check --report-json|--report-junit|--report-sarif FILE`)
 - [x] GitHub Action and two toy examples (cloud, Linux auditd); CI runs the action on each example
-- [ ] Planted-artifact tests: each gate rejects its planted bad artifacts
+- [x] Planted-artifact tests: each gate rejects its planted bad artifacts (`tests/test_planted.py`: one wrong change to a copy of the Linux example, then the whole of `detproof check`)
 
 Done when a real detection repository gets the same results through detproof as through its own gates.
 
