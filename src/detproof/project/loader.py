@@ -91,6 +91,7 @@ class Project:
     benign_scores: str | None = None
     benign_noisier: str = "fail"
     sufficiency_ratchet: str = "fail"
+    null_safety_untested: str = "list"
     retired_rules: tuple = ()
     change_proof: str = "fail"
     pipelines: tuple = ()
@@ -290,6 +291,7 @@ def load(config_path=CONFIG_NAME):
                    benign_scores=os.path.join(root, scores) if scores else None,
                    benign_noisier=config.get("benign_noisier", "fail"),
                    sufficiency_ratchet=config.get("sufficiency_ratchet", "fail"),
+                   null_safety_untested=config.get("null_safety_untested", "list"),
                    retired_rules=tuple(config.get("retired_rules", ())),
                    change_proof=config.get("change_proof", "fail"),
                    pipelines=tuple(config.get("pipelines", ())),

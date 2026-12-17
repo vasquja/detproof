@@ -159,6 +159,77 @@ class Rules(unittest.TestCase):
                     self.assertEqual(code, 1, text)
                     self.assertIn(expect, text)
 
+    def test_a_filter_field_that_each_positive_carries_is_listed(self):
+        detection = {"sel": {"verb": "delete"}, "filter": {"user": "cleanup-job"},
+                     "condition": "sel and not filter"}
+        code, text, results = self.run_rule(
+            detection, [("positive", [{"verb": "delete", "user": "alice"}]),
+                        ("filtered", [{"verb": "delete", "user": "cleanup-job"}],
+                         ["filter.user"])])
+        self.assertEqual(code, 0, text)
+        self.assertEqual(results[0].untested, [("user", "case positive c0")])
+        self.assertEqual(results[0].status, "PASS")
+        self.assertIn("PASS  rule.yml: 2 event set(s), same hits", text)
+        self.assertIn("note untested: without `user`, a record of case positive c0 is lost in "
+                      "three-valued logic, and no record tests that. If a real record can lack "
+                      "`user`, add a positive case without it and guard the filter", text)
+        self.assertIn("1 filter field(s) are not tested absent (the `note` lines).", text)
+
+    def test_a_negating_item_is_listed_too(self):
+        _, text, results = self.run_rule(
+            {"sel": {"verb": "delete", "dryRun|neq": "All"}, "condition": "sel"},
+            [("positive", [{"verb": "delete", "dryRun": "None"}])])
+        self.assertEqual(results[0].untested, [("dryRun", "case positive c0")], text)
+
+    def test_a_guarded_filter_is_not_listed(self):
+        detection = {"sel": {"verb": "delete"}, "filter": {"user": "cleanup-job"},
+                     "sel_no_user": {"user": None},
+                     "condition": "sel and (sel_no_user or not filter)"}
+        for events in ([{"verb": "delete", "user": "alice"}], [{"verb": "delete"}]):
+            with self.subTest(events=events):
+                code, text, results = self.run_rule(detection, [("positive", events)])
+                self.assertEqual(code, 0, text)
+                self.assertEqual(results[0].untested, [])
+                self.assertNotIn("note untested", text)
+                self.assertNotIn("not tested absent", text)
+
+    def test_a_positive_without_the_field_does_not_always_test_its_absence(self):
+        # A filter of two items. c0 lacks `user` and still fires in three-valued logic,
+        # because its `ns` is not the value of the filter (NULL and false is false). c1
+        # has that `ns`: without `user` its filter is NULL, and the record is lost.
+        detection = {"sel": {"verb": "delete"}, "filter": {"user": "cleanup-job", "ns": "kube"},
+                     "condition": "sel and not filter"}
+        code, text, results = self.run_rule(
+            detection, [("positive", [{"verb": "delete", "ns": "web"}]),
+                        ("positive", [{"verb": "delete", "user": "alice", "ns": "kube"}])])
+        self.assertEqual(code, 0, text)
+        # (c0 without `ns` has neither field, and is lost too.)
+        self.assertEqual(results[0].untested,
+                         [("user", "case positive c1"), ("ns", "case positive c0")])
+
+    def test_only_a_record_that_fires_is_tried(self):
+        # The filtered case carries the field, and it does not fire: it is no test.
+        # A selection field is no filter field: without it the record does not fire.
+        _, text, results = self.run_rule(
+            {"sel": {"verb": "delete"}, "condition": "sel"},
+            [("positive", [{"verb": "delete", "user": "alice"}])])
+        self.assertEqual(results[0].untested, [], text)
+
+    def test_a_rule_that_fails_gets_no_list(self):
+        code, text, results = self.run_rule(*RULES[0][1:3])
+        self.assertEqual(code, 1)
+        self.assertEqual(results[0].untested, [])
+        self.assertNotIn("note untested", text)
+
+    def test_a_correlation_gets_no_list(self):
+        docs_cases = [("positive", [{"type": "A", "pid": 1, "dryRun": "None",
+                                     "timestamp": "2026-01-01T00:00:00Z"},
+                                    {"type": "B", "pid": 1,
+                                     "timestamp": "2026-01-01T00:00:01Z"}])]
+        code, text, results = self.run_rule(None, docs_cases)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(results[0].untested, [])
+
     def test_a_lost_record_names_the_field_and_the_way_to_green(self):
         code, text, results = self.run_rule(*RULES[0][1:3])
         self.assertIn("FAIL lost: case positive c0: fires in two-valued logic, not in "
@@ -192,6 +263,20 @@ class Check(Planted):
         self.assertEqual(code, 0, text)
         self.assertNotIn("== null_safety", text)
 
+    def test_the_list_of_untested_fields_is_on_and_the_config_turns_it_off(self):
+        note = "note untested: without `userIdentity.userName`, a record of case positive"
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertIn(note, text)
+        config = self.read("detproof.toml")
+        self.write("detproof.toml", 'null_safety_untested = "off"\n' + config)
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertNotIn(note, text)
+        self.assertNotIn("not tested absent", text)
+        self.write("detproof.toml", 'null_safety_untested = "maybe"\n' + config)
+        self.assertEqual(self.check()[0], 2)
+
     def test_a_positive_without_the_filter_field_fails_and_a_guard_corrects_it(self):
         cases = f"rules/{STEM}.cases.jsonl"
         case = next(json.loads(line) for line in self.read(cases).splitlines()
@@ -217,3 +302,5 @@ class Check(Planted):
         code, _ = null_safety.run(
             [(os.path.join(self.root, RULE), None)], out=lines.append)
         self.assertEqual(code, 0, "\n".join(lines))
+        # A record now tests the rule without the field, so the field is not listed.
+        self.assertNotIn("note untested", "\n".join(lines))

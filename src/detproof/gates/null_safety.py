@@ -277,15 +277,44 @@ def _explain_correlation(rule, events, lost):
     return lines
 
 
+def untested_fields(rule, sets, sql2, sql3):
+    """The fields whose absence no record tests: [(field, where)]. A field is one that
+    a filter item or a negating item (`|neq`) reads. It is listed when a firing record
+    of a positive case or an attack file, with the field taken away, still fires in
+    two-valued logic and is lost in three-valued logic. `where` names the event set of
+    the first such record. (The gate passed, so no record of that shape is in the
+    tests: a positive that lacks the field can be there, when the other fields of
+    that record keep it and the other fields of this record do not.)"""
+    if rule.is_correlation:
+        return []
+    fields = list(dict.fromkeys(rule.item_field[a] for a in rule.atoms if rule.item_field[a]
+                                and ("-" in rule.polarity[a] or rule.item_negates(a))))
+    found = {}
+    for where, kind, events in sets:
+        if kind not in ("positive", "attack"):
+            continue
+        for i in sorted({i for h in oracle.EventTable(events).hit_indices(sql2) for i in h}):
+            for field in fields:
+                if field in found or field not in events[i]:
+                    continue
+                dropped = [{k: v for k, v in events[i].items() if k != field}]
+                if (oracle.EventTable(dropped).hit_indices(sql2)
+                        and not oracle.EventTable(dropped, three_valued=True).hit_indices(sql3)):
+                    found[field] = where
+    return [(f, found[f]) for f in fields if f in found]
+
+
 ADVICE = ("guard the filter: OR the `not` with a block that the field is absent "
           "(`sel_no_x: {field: null}`, `condition: selection and (sel_no_x or not filter)`)")
 
 
-def check_rule(rule_path, proof=None, root=None, name=None):
+def check_rule(rule_path, proof=None, root=None, name=None, untested=True):
     """Check one rule file. `proof` is its parsed proof sidecar (or None), `name` the
-    function that makes the text of a path for a message."""
+    function that makes the text of a path for a message. With `untested`, a rule that
+    passes also gets `result.untested`, the fields of `untested_fields`."""
     name = name or (lambda p: p)
     result = Result(name(rule_path))
+    result.untested = []
     stem = rule_path[:-len(".yml")]
     try:
         rule = explain.load(rule_path)
@@ -301,7 +330,7 @@ def check_rule(rule_path, proof=None, root=None, name=None):
     for source, set_name, kind, raw, _case in raw_sets:
         where = f"{source} {kind} {set_name}"
         try:
-            sets.append((where, [oracle.flatten(e) for e in raw]))
+            sets.append((where, kind, [oracle.flatten(e) for e in raw]))
         except Exception as e:  # noqa: BLE001
             result.fail("loads", f"{where}: cannot check: {type(e).__name__}: {e}")
     result.sets = len(sets)
@@ -310,9 +339,9 @@ def check_rule(rule_path, proof=None, root=None, name=None):
                                   "is null-safe")
     for issue in rule.null_guard_issues():
         result.fail("structure", issue)
-    for where, text in _field_case(rule, sets):
+    for where, text in _field_case(rule, [(where, events) for where, _, events in sets]):
         result.fail("field_case", f"{where}: {text}")
-    for where, events in sets:
+    for where, _kind, events in sets:
         try:
             found = _compare(rule, events, sql2, sql3)
         except Exception as e:  # noqa: BLE001 - one event set must not hide the others
@@ -320,12 +349,19 @@ def check_rule(rule_path, proof=None, root=None, name=None):
             continue
         if found:
             result.fail("lost", f"{where}: {found[0]}", found[1])
+    if untested and not result.failures:
+        try:
+            result.untested = untested_fields(rule, sets, sql2, sql3)
+        except Exception as e:  # noqa: BLE001 - the list is information and fails nothing
+            result.untested = [("-", f"cannot list the fields: {type(e).__name__}: {e}")]
     return result
 
 
-def run(rules, out=print, name=None, root=None):
-    """Check each rule of `rules` ((path, proof) pairs). Returns (exit code, results)."""
-    results = [check_rule(path, proof, root, name) for path, proof in rules]
+def run(rules, out=print, name=None, root=None, untested=True):
+    """Check each rule of `rules` ((path, proof) pairs). Returns (exit code, results).
+    With `untested`, each rule that passes also gets a `note` line for each filter field
+    whose absence no record tests. A note fails nothing."""
+    results = [check_rule(path, proof, root, name, untested) for path, proof in rules]
     for r in results:
         out(f"{r.status:<4}  {r.name}: {r.sets} event set(s)"
             + (", same hits in two- and three-valued logic" if not r.failures else ""))
@@ -333,6 +369,10 @@ def run(rules, out=print, name=None, root=None):
             out(f"      {level} {check}: {message}")
             for line in detail:
                 out("          " + line)
+        for field, where in r.untested:
+            out(f"      note untested: without `{field}`, a record of {where} is lost in "
+                f"three-valued logic, and no record tests that. If a real record can lack "
+                f"`{field}`, add a positive case without it and guard the filter")
     out("")
     failed = sum(1 for r in results if r.failures)
     sets = sum(r.sets for r in results)
@@ -340,6 +380,8 @@ def run(rules, out=print, name=None, root=None):
         out(f"FAILED: {failed} of {len(results)} rule(s) are not null-safe. For a lost record, "
             f"{ADVICE}.")
         return 1, results
+    notes = sum(len(r.untested) for r in results)
     out(f"Each hit is the same in two- and three-valued logic ({len(results)} rule(s), {sets} "
-        "event set(s)).")
+        "event set(s))." + (f" {notes} filter field(s) are not tested absent (the `note` "
+                             "lines)." if notes else ""))
     return 0, results
