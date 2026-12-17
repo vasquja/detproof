@@ -87,6 +87,14 @@
       "default": "fail",
       "description": "What `detproof check --base-ref` does with a rule that raises more hits on the benign corpus than the snapshot of the base ref holds. fail: the check fails, unless the budget of the rule was added or changed in the same change. report: the rule is listed only."
     },
+    "null_safety_untested": {
+      "enum": [
+        "list",
+        "off"
+      ],
+      "default": "list",
+      "description": "Whether the null safety gate lists, for a rule that passes, each filter field whose absence no record tests: a positive record without that field would be lost in three-valued logic. list: one `note` line for each field; a note fails nothing. off: no list."
+    },
     "sufficiency_ratchet": {
       "enum": [
         "fail",

@@ -13,6 +13,7 @@ benign_noisier = "fail"         # optional: "report" only lists a rule that got 
 sufficiency_ratchet = "fail"    # optional: "report" only lists a rule that has less proof than the base
 retired_rules = []              # optional: rules removed on purpose, each with `rule`, `owner`, `reason`
 change_proof = "fail"           # optional: "report" only lists a change to a rule that no test proves
+null_safety_untested = "list"   # optional: "off" hides the notes on filter fields whose absence no record tests
 surface_fields = ["action"]     # optional: more surface fields for the sufficiency gate
 emulation_names = ["demo-"]     # optional: how your emulations name their objects (the rename test)
 environment_constants = ["123456789012"]   # optional: ids of the environment of your test data

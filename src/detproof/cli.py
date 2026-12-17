@@ -122,7 +122,8 @@ def check(config, out=print, base_ref=None, reports=None):
         from .gates import null_safety
         out(f"== null_safety ({len(project.rules)} rule file(s))")
         code, found = null_safety.run([(rule.path, rule.proof) for rule in project.rules],
-                                      out=out, name=rel, root=project.root)
+                                      out=out, name=rel, root=project.root,
+                                      untested=project.null_safety_untested == "list")
         if code:
             failed.append("null_safety")
         results += [report.result("null_safety", r.name, r.failures, r.warnings) for r in found]

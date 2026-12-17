@@ -367,6 +367,15 @@ Two more things the gate checks, because they break a rule on other products in 
 
 The gate can only test what the test records show. If each positive case carries the `dryRun` field, the gate never sees a record without it. So when a field can be missing in real logs, add a positive case without it.
 
+To help you find those fields, the gate lists them. For a rule that passes, it takes each positive record that fires and removes one filter field at a time. When the record without the field would be lost in three-valued logic, the gate prints a `note` line:
+
+```
+PASS  rules/console_login_without_mfa.yml: 7 event set(s), same hits in two- and three-valued logic
+      note untested: without `userIdentity.userName`, a record of case positive login-no-mfa is lost in three-valued logic, and no record tests that. If a real record can lack `userIdentity.userName`, add a positive case without it and guard the filter
+```
+
+A note fails nothing. It is a question for a person: can a real record lack this field? Many fields are always there (a Linux audit record of a program start always has `exe`), and then the note needs no action. When the field can be missing, as the user name is on a login of the root account, add a positive case without it. That case fails the gate until the filter has a guard, and then the note goes away. A team that does not want the list sets `null_safety_untested = "off"` in `detproof.toml`.
+
 ## How detproof checks itself
 
 A gate that never fails proves nothing. So the tests of detproof plant mistakes: each test makes one small wrong change to a copy of the Linux example (a made-up rule and made-up data), and then runs the whole of `detproof check` on the copy. Examples of a plant are a positive case that no longer fires, an evidence file that is gone, a benign record that the rule hits, and a rule change that no test tells apart.
@@ -421,6 +430,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Mutant | A copy of a rule with one change undone. The change proof builds one for each change. A test that tells it apart from the rule "kills" it. |
 | Near-miss | An event that is one changed detail away from firing the rule. |
 | Noisier | Said of a rule that raises more hits on the benign corpus than on the base ref. |
+| Note | A line of the null safety gate that names a filter field whose absence no test record shows. It fails nothing. It asks a person whether a real record can lack the field. |
 | Null safety | A rule is null-safe when it gives the same hits on a product that treats a missing field as SQL does (the test is NULL, "unknown") as in Sigma (the test is false). |
 | Guard | A block such as `sel_no_x: {field: null}` that is joined with `or` to a `not filter`. It says that a record without the field fires, so the rule does not depend on how a product treats a missing field. |
 | Owner | The person or team that approved a waiver, a budget or a decrease, and that reviews a waiver or a budget when it expires. |
