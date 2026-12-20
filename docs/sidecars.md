@@ -81,7 +81,7 @@ accepted_decreases:
 
 `accepted_changes` has the same three fields. It is for the change proof: each entry accepts one exact set of changes to the logic of the rule that no test can prove.
 
-`expected_differences` is for the variants gate: each entry lists one difference under a representation variant that a person accepted, with `variant`, `source`, `name`, `fault`, `lost`, `gained`, `items`, `reason`, `why` and `owner`. The gate prints the entry to copy ([definition-of-done.md](definition-of-done.md)).
+`expected_differences` is for the variants gate: each entry lists one difference under a representation variant that a person accepted, with `variant`, `source`, `name`, `fault`, `lost`, `gained`, `items`, `reason`, `why` and `owner`, and optionally `defect` (where the correction of the rule is tracked: an issue number, a link, an id of your list of defects). The gate prints the entry to copy ([definition-of-done.md](definition-of-done.md)).
 
 ## The benign corpus: `<name>.slice.yml`
 

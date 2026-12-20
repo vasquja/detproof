@@ -314,7 +314,7 @@ FAIL  rules/my_rule.yml: 3 event set(s)
 
 The usual correction is in the rule: match one element (for example `user.groups|contains: admins`), and do not depend on blanks, on quotes, on key order or on letter case.
 
-Sometimes the rule cannot avoid a difference, or the difference does not matter for the products that you use. Then a person lists it as an **expected difference** in the rule's proof sidecar, with a reason, a sentence that says why, and an owner. The gate prints the entry to copy. Two variants have no such way out: a difference under `compact` or `re2` is always corrected in the rule.
+Sometimes the rule cannot avoid a difference, or the difference does not matter for the products that you use. Then a person lists it as an **expected difference** in the rule's proof sidecar, with a reason, a sentence that says why, and an owner. The gate prints the entry to copy. If you plan to correct the rule later, the entry can also name where that work is tracked (`defect: "issue 12"`), so that the next reader finds it. Two variants have no such way out: a difference under `compact` or `re2` is always corrected in the rule.
 
 To see what each variant changes before you write a rule, read the table of **golden probes** in [semantics.md](semantics.md), or run `detproof probes`. Each row is one small rule item and one record, with the answer in the normal run and in each variant. For example, the row `list-quotes` shows that a value with JSON quotes fires on the text of a list and is quiet when each element is a value of its own.
 
@@ -420,7 +420,7 @@ A failure message names the file and the item, and says what to change. Read it 
 | Environment constant | A value that identifies the environment of the test data: an account id, a tenant id, a cluster name. |
 | Event set | The records of one test: one case, or one evidence file. |
 | Evidence | Log records of an emulation (attack file) with a control (benign file). |
-| Expected difference | A difference under a variant that a person accepted in the proof sidecar, with a reason, a why and an owner. |
+| Expected difference | A difference under a variant that a person accepted in the proof sidecar, with a reason, a why and an owner. It can name a `defect`: the issue or list entry that tracks the correction of the rule. |
 | Expiry date | The last day on which a waiver or a budget holds (`expires`). After it a person must look again. |
 | Gate | One check that `detproof check` runs. |
 | Golden probe | A very small experiment: one rule item and one record, with the answer (fires or quiet) in the normal run and in each variant. The probes show how detproof evaluates a rule. [semantics.md](semantics.md) has the table, and `detproof probes` prints it. |
