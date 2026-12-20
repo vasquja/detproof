@@ -307,6 +307,11 @@
             },
             "description": "The items of the rule whose truth changes."
           },
+          "defect": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional: where the correction of the rule is tracked, for example an issue number, a link or the id of an entry in your list of defects. The gate prints it and does not judge it."
+          },
           "reason": {
             "enum": [
               "KEY_ORDER",

@@ -8,7 +8,7 @@ import unittest
 
 import yaml
 
-from detproof import cli
+from detproof import cli, project
 from detproof.gates import variants
 
 from .test_scores import Planted
@@ -167,6 +167,13 @@ class Gate(unittest.TestCase):
         code, result, text = self.check(self.QUOTED, self.GROUPS, expected=self.entry())
         self.assertEqual(code, 0, text)
         self.assertIn("; 1 expected difference(s)", text)
+        self.assertIn("expected (LIST_TEXT, owner detection-team)", text)
+
+    def test_an_expected_entry_can_name_where_the_correction_is_tracked(self):
+        code, _, text = self.check(self.QUOTED, self.GROUPS,
+                                   expected=self.entry(defect="issue 12"))
+        self.assertEqual(code, 0, text)
+        self.assertIn("expected (LIST_TEXT, owner detection-team, defect issue 12)", text)
 
     def test_a_stale_entry_fails(self):
         code, result, text = self.check(["verb: create"], [{"verb": "create"}],
@@ -284,6 +291,30 @@ class Check(Planted):
                       "loss, LIKE_CASE, owner team: the product folds case", text)
         self.assertIn("expected difference(s) of the variants gate added or changed", text)
 
+    def test_the_sidecar_takes_a_defect_and_refuses_another_key(self):
+        self.broken()
+        base = self.read(self.PROOF)
+        _, results, _ = variants.run([(os.path.join(self.root, self.RULE), yaml.safe_load(base))],
+                                     out=lambda *_: None, root=self.root,
+                                     name=lambda p: os.path.relpath(p, self.root))
+
+        def entries(**more):
+            return base + yaml.safe_dump({"expected_differences": [
+                dict({"variant": d.variant, "source": d.source, "name": d.name,
+                      "fault": d.fault, "lost": d.lost, "gained": d.gained, "items": d.items,
+                      "reason": "LIKE_CASE", "why": "the product folds case", "owner": "team"},
+                     **more) for d in results[0].differences]})
+        self.write(self.PROOF, entries(defect="issue 12"))
+        code, text = self.check()
+        self.assertEqual(code, 0, text)
+        self.assertIn("LIKE_CASE, owner team, defect issue 12)", text)
+        for bad, message in (({"defect": ""}, "defect"), ({"ticket": "issue 12"}, "ticket")):
+            self.write(self.PROOF, entries(**bad))
+            with self.assertRaises(project.ProjectError) as raised:
+                project.load(self.config)
+            self.assertIn(message, str(raised.exception))
+            self.assertEqual(cli.check(self.config, out=lambda line: None), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -368,7 +399,7 @@ class ProbeDoc(unittest.TestCase):
             self.assertEqual(fh.read(), "# No marker\n")
 
     def test_the_command(self):
-        from detproof import cli
+        from detproof import cli, project
         import contextlib
         import io
         text = io.StringIO()

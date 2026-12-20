@@ -701,7 +701,8 @@ def run(rules, out=print, name=None, root=None, require_re2=False, ctx=None):
             + (f"; {len(known)} expected difference(s)" if known else ""))
         for d in known:
             out(f"      known {d.source} {d.kind} {d.name}: [{d.variant}] {d.fault}, expected "
-                f"({d.entry['reason']}, owner {d.entry['owner']})")
+                f"({d.entry['reason']}, owner {d.entry['owner']}"
+                + (f", defect {d.entry['defect']}" if d.entry.get("defect") else "") + ")")
         for level, check, message, detail in r.lines:
             out(f"      {level} {check}: {message}")
             for line in detail:

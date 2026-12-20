@@ -352,7 +352,10 @@ expected_differences:
     reason: LIST_TEXT
     why: The rule reads the order of two elements, which only the text of the list holds.
     owner: detection-team
+    defect: "issue 12"           # optional: where the correction is tracked
 ```
+
+`defect` is optional. Use it when the rule will be corrected later and the work has a place: an issue number, a link, or the id of an entry in your own list of defects. The gate prints the value beside the entry and does not judge it. `--base-ref` reports an entry that gains or changes it as changed.
 
 | Reason | Variant | Meaning |
 | --- | --- | --- |
